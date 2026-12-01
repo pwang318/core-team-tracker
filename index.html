@@ -14009,7 +14009,8 @@ async function importLpTuesday(input){
     const headerNotes='[TUE_SPLIT_V310]'+tag('TUE_PLAN_BATCH',batch)+tag('TUE_PLAN_DATE',w)+tag('TUE_PLAN_LANE','LP_HEADER')+tag('ROW_COUNT',rows.length)+tag('SOURCE_FILE',file.name)+LPS.map(lp=>tag('LP_'+lp.toUpperCase(),counts[lp]||0)).join('')+tag('MERGED_ROWS',mergedRows);
     let pipelineRows=[];
     const tableSheet=wb.Sheets['Table'];
-    if(!tableSheet)throw new Error('The combined workbook must include its Table pipeline worksheet.');
+    if(!tableSheet&&input.isCombinedTuesday)throw new Error('The combined workbook must include its Table pipeline worksheet.');
+    if(tableSheet){
     const tableRaw=X.utils.sheet_to_json(tableSheet,{header:1,defval:null,raw:true}),tableHeader=v62Header(tableRaw,[['Loan Number','Loan #','Loan No']]);
     if(tableHeader<0)throw new Error('The Table worksheet is missing its Loan Number header.');
     const tableNames=(tableRaw[tableHeader]||[]).map(x=>String(x||'').trim());
@@ -14032,19 +14033,21 @@ async function importLpTuesday(input){
         referral_source_name:clean(v62Get(row,['Referral Source Name']),180),loan_processor:clean(v62Get(row,['Loan Processor']),140)
       });
     }
-    if(!pipelineRows.length)throw new Error('No pipeline rows with loan numbers were found in the Table worksheet.');
+    if(tableSheet&&!pipelineRows.length)throw new Error('No pipeline rows with loan numbers were found in the Table worksheet.');
+    }
     /* Safe replace: rows first, header last. Until the header saves, the previous batch remains authoritative. */
     for(let i=0;i<payload.length;i+=75)await sbFetch('POST','amanda_activities',payload.slice(i,i+75));
     await sbFetch('POST','amanda_activities',{agent_name:'__LP_TUESDAY_PLAN__',act_type:SNAP,act_date:w,outcome:'Batch',notes:headerNotes,follow_up_date:null});
     await v64DeleteOldPlanLane(w,'LP',batch);
-    let pipelineResult=null,pipelineError='';
-    try{
+    let pipelineResult=null,pipelineError='',pipelineSkipped=!tableSheet;
+    if(tableSheet)try{
       if(typeof window.ctImportPipelineFromWeeklyHub!=='function')throw new Error('Director task sync is not ready. Refresh and retry.');
       pipelineResult=await window.ctImportPipelineFromWeeklyHub(pipelineRows,file.name+' [Table]',w);
     }catch(syncError){pipelineError=syncError&&syncError.message?syncError.message:String(syncError)}
-    window._v62LpImportResult={snapshotRows:rows.length,pipelineRows:pipelineRows.length,pipeline:pipelineResult,pipelineError:pipelineError};
+    window._v62LpImportResult={snapshotRows:rows.length,pipelineRows:pipelineRows.length,pipeline:pipelineResult,pipelineError:pipelineError,pipelineSkipped:pipelineSkipped};
     const countText=LPS.map(lp=>lp+' '+(counts[lp]||0)).join(' · ');
-    if(st){st.className='ct-v56-status '+(pipelineError?'err':'ok');st.textContent='Loaded '+rows.length+' LP Tuesday calls · '+countText+(mergedRows?' · '+mergedRows+' duplicate/1st+2nd rows merged':'')+(missingBuyer?' · '+missingBuyer+' buyer contacts need review':'')+(unassigned?' · '+unassigned+' LP unassigned':'')+' · '+pipelineRows.length+' pipeline rows · '+(pipelineError?'task sync failed: '+pipelineError:(pipelineResult.tuesday_worklist_count+' Tuesday tasks ('+pipelineResult.tuesday_completed_count+' complete, '+pipelineResult.tuesday_remaining_count+' remaining)'))}
+    const pipelineText=pipelineError?'task sync failed: '+pipelineError:pipelineResult?(pipelineResult.tuesday_worklist_count+' Tuesday tasks ('+pipelineResult.tuesday_completed_count+' complete, '+pipelineResult.tuesday_remaining_count+' remaining)'):'standalone LP snapshot only; core tasks unchanged';
+    if(st){st.className='ct-v56-status '+(pipelineError?'err':'ok');st.textContent='Loaded '+rows.length+' LP Tuesday calls · '+countText+(mergedRows?' · '+mergedRows+' duplicate/1st+2nd rows merged':'')+(missingBuyer?' · '+missingBuyer+' buyer contacts need review':'')+(unassigned?' · '+unassigned+' LP unassigned':'')+(pipelineSkipped?' · '+pipelineText:' · '+pipelineRows.length+' pipeline rows · '+pipelineText)}
     await v63RefreshHubStatuses();if(window.currentUser)await v63RefreshHubStatuses();if(window.currentUser)await loadLp(window.currentUser);if(typeof window.rmRefreshActiveContractBuyerAgents==='function')window.rmRefreshActiveContractBuyerAgents(true).catch(()=>{});if(typeof window.ctV56RefreshManagementStatus==='function')window.ctV56RefreshManagementStatus();
   }catch(e){console.error(e);if(st){st.className='ct-v56-status err';st.textContent='LP upload not applied: '+(e.message||e)}}finally{input.value=''}
 }
@@ -14091,7 +14094,7 @@ async function importRmTuesday(input){
 async function importCombinedTuesday(input){
   const file=input.files&&input.files[0],status=document.getElementById('v62CombinedStatus');if(!file)return;
   if(status){status.className='ct-v56-status';status.textContent='Reading '+file.name+'…'}
-  const makeInput=()=>({files:[file],value:''});
+  const makeInput=()=>({files:[file],value:'',isCombinedTuesday:true});
   try{
     await importLpTuesday(makeInput());
     const lp=document.getElementById('v62LPStatus'),lpResult=window._v62LpImportResult||{};
