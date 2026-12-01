@@ -209,9 +209,7 @@
         var task = L.TASK_TYPES[type];
         return '<details class="cx-card" data-core-script="' + type + '" style="margin-bottom:8px;padding:10px 14px">' +
           '<summary style="cursor:pointer"><b>' + esc(task.label) + '</b> · ' + esc(task.referral) + '</summary>' +
-          '<p class="cx-note">' + esc(L.SCRIPT_NOTES[type]) + '</p><ol>' +
-          L.CHECKS[type].map(function (check) { return '<li>' + esc(check[1]) + '</li>'; }).join('') +
-          '</ol></details>';
+          '<p class="cx-note"><b>Call focus:</b> ' + esc(L.SCRIPT_NOTES[type]) + '</p></details>';
       }).join('') + '<p class="cx-note">Monthly post-closing call block: first Thursday at 1 p.m.</p></div>';
     anchor.after(category);
   }
@@ -907,8 +905,7 @@
     var outcomeButtons = isTue ? [['conversation', 'Talked with borrower'], ['vm_update', 'Left vmail / sent text update']] : [['conversation', isPc ? 'Talked with client' : 'Talked with borrower'], ['voicemail', 'Left vmail / sent text']];
     var refItem = (L.CHECKS[type] || []).find(function (c) { return /referral_ask|request_no_secret/.test(c[0]); });
     var refScript = isTue ? L.REFERRAL_7_DAYS : isPc ? L.REFERRAL_12_MONTHS : refItem ? refItem[1].replace(/^Request 2: /, '').replace(/^"|"$/g, '') : '';
-    var guide = !isTue ? '<details style="margin-top:8px"><summary class="cx-note" style="cursor:pointer">Call guide: what to cover</summary><p class="cx-note" style="margin:6px 0">' + esc(L.SCRIPT_NOTES[type] || '') + '</p><ul style="margin:4px 0 0 18px">' +
-      (L.CHECKS[type] || []).filter(function (c) { return !/referral_ask|request_no_secret/.test(c[0]); }).map(function (c) { return '<li>' + esc(c[1]) + '</li>'; }).join('') + '</ul></details>' : '';
+    var guide = !isTue ? '<details style="margin-top:8px"><summary class="cx-note" style="cursor:pointer">Call focus</summary><p class="cx-note" style="margin:6px 0">' + esc(L.SCRIPT_NOTES[type] || '') + '</p></details>' : '';
     var nextActions = [NEXT_ACTION_BY_CALL[type], 'Send the information we discussed', 'Follow up on a borrower concern', 'Call the borrower back'];
     var selectedNextAction = nextActions.includes(t.next_action) ? t.next_action : t.next_action ? 'other' : '';
     var checks = (L.CHECKS[type] || []).filter(function (c) { return !isTue || c[0] !== 'referral_ask'; }).map(function (c) {

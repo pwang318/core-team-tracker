@@ -307,12 +307,12 @@
     ]
   };
   var SCRIPT_NOTES = {
-    tuesday: 'Service first. Referral second. Call the borrower first, then the buyer agent. Final update before closing: warn the borrower there can be a final audit and a couple of last-minute items.',
-    pc30: 'Service first, referral second. Ask the service questions before the past-client referral question.',
-    pc60: 'Service first, referral second. Review the Five-Year Rate Drop Pledge only in company-approved language.',
-    pc90: 'Service first, referral second. Ask the service questions before the past-client referral question.',
-    contract: '"I\'m going to promise you 3 things that will happen during the course of the process, and I just simply ask for 2 things in return."',
-    preclose: 'Review the actual Closing Disclosure before the referral conversation. Use borrower-specific approved values only. If the borrower has not referred anyone: "I can\'t help but notice that you haven\'t referred anyone to me during the process. And that\'s okay."'
+    tuesday: 'Give a clear loan-status, timing, and open-item update. Ask the CCR question, address concerns, and update the buyer agent when one is assigned.',
+    pc30: 'Check how move-in is going, confirm the first payment and servicing are clear, answer questions, then ask about referrals.',
+    pc60: 'Check how homeownership and servicing are going, answer questions, and share the Five-Year Rate Drop Pledge only in approved language.',
+    pc90: 'Check the homeowner’s overall experience and new needs, answer questions, then ask about future referrals.',
+    contract: 'Set communication expectations, confirm the contract closing date, and ask the current-client referral question.',
+    preclose: 'Review the Closing Disclosure with the loan officer, confirm expectations and open concerns, then set expectations for the 30-, 60-, and 90-day calls.'
   };
   var REFERRAL_RESPONSES = [
     ['asked_no_referral', 'Asked: no referral'],
