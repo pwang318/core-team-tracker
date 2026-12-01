@@ -125,3 +125,11 @@ details.cx-supporting>summary{display:flex;flex-direction:column;gap:2px}
 @media(max-width:720px){
   .cx .cx-lp-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Put LP worklist shortcuts first and make them easy to spot. */
+.cx .cx-lp-worklists{border:2px solid #c7d8ea;border-top:4px solid var(--cx-navy);background:#f6f9fd;padding:16px;box-shadow:0 3px 12px rgba(11,31,58,.08)}
+.cx .cx-lp-worklists-head{margin-bottom:12px}
+.cx .cx-lp-worklists-head h3{margin:0;color:var(--cx-navy);font-size:18px}
+.cx .cx-lp-worklists-head .cx-note{margin:3px 0 0}
+.cx .cx-lp-worklists .cx-lp-shortcuts .cx-tile{border:1px solid #c4d3e5;background:#fff;box-shadow:0 2px 6px rgba(11,31,58,.06)}
+.cx .cx-lp-worklists .cx-lp-shortcuts .cx-tile:hover{border-color:var(--cx-purple);box-shadow:0 6px 16px -8px rgba(110,91,216,.5)}

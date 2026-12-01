@@ -217,7 +217,7 @@
   function injectShell() {
     installClientCallScripts();
     if (!$('link[data-core-css]')) {
-      var link = document.createElement('link'); link.rel = 'stylesheet'; link.href = './core/core-app.css?v=20261125e'; link.setAttribute('data-core-css', '1');
+      var link = document.createElement('link'); link.rel = 'stylesheet'; link.href = './core/core-app.css?v=20261201worklists-top'; link.setAttribute('data-core-css', '1');
       document.head.appendChild(link);
     }
     var sections = $all('.ct-nav-section');
@@ -771,8 +771,8 @@
       otherOpen && lpShortcut('core-supporting', 'Concerns & actions', 'Review'),
       lpShortcut('core-scorecard-card', 'My scorecard', 'Open scorecard')
     ].filter(Boolean).join('');
-    var shortcuts = callList + '<h4 style="margin:6px 0 0">Your lists</h4><nav aria-label="Your work" class="cx-tiles cx-lp-shortcuts">' + tiles + '</nav>' +
-      (otherOpen ? '' : '<p class="cx-note" style="margin:0">Face Time and RM handoffs: <button type="button" class="cx-link" data-lp-jump="core-supporting">open</button></p>');
+    var shortcuts = '<section class="cx-card cx-lp-worklists" aria-labelledby="cx-lp-worklists-title"><div class="cx-lp-worklists-head"><div><h3 id="cx-lp-worklists-title">Your lists</h3><p class="cx-note">Open a tile to see your assigned calls and follow-ups.</p></div></div><nav aria-label="Your work" class="cx-tiles cx-lp-shortcuts">' + tiles + '</nav>' +
+      (otherOpen ? '' : '<p class="cx-note" style="margin:10px 0 0">Face Time and RM handoffs: <button type="button" class="cx-link" data-lp-jump="core-supporting">open</button></p>') + '</section>' + callList;
     var panels = { 'core-lp-tuesday': tue, 'core-lp-postclosing': pc, 'core-lp-journey': journey, 'core-supporting': issues + corrections };
     var d = B.day;
     host.innerHTML = '<div class="cx-stack">' +
