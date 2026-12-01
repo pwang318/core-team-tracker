@@ -14096,6 +14096,8 @@ async function importCombinedTuesday(input){
   if(status){status.className='ct-v56-status';status.textContent='Reading '+file.name+'…'}
   const makeInput=()=>({files:[file],value:'',isCombinedTuesday:true});
   try{
+    if(typeof window.ctEnsureDirectorWeeklyHubAccess!=='function')throw new Error('Director import access is not ready. Refresh and retry.');
+    await window.ctEnsureDirectorWeeklyHubAccess();
     await importLpTuesday(makeInput());
     const lp=document.getElementById('v62LPStatus'),lpResult=window._v62LpImportResult||{};
     await importRmTuesday(makeInput());
