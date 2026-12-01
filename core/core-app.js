@@ -2278,6 +2278,38 @@
     window.addEventListener('hashchange', function () { var k = readHashKey(); if (k) { setKey(k); loadAll(); } });
     window.addEventListener('storage', function (e) { if (e.key === KEY_STORE) { teamKey = e.newValue; loadAll(); } });
   }
+  window.ctImportPipelineFromWeeklyHub = function (rows, file, weekDate) {
+    if (!Array.isArray(rows) || !rows.length) return Promise.reject(new Error('The combined workbook has no pipeline rows.'));
+    var currentKey = mgrKey || teamKey || OPEN_KEY;
+    function importWithDirectorKey(key) {
+      return rpc('core_api_session', { p_key: key }).then(function (session) {
+        if (!session || session.tier !== 'admin') throw new Error('CORE_FORBIDDEN: Director access is required to import pipeline tasks.');
+        setMgrKey(key);
+        return rpc('core_import_pipeline', { p_key: key, p_actor: 'Director', p_rows: rows, p_file: file, p_plan_date: weekDate });
+      });
+    }
+    return rpc('core_api_session', { p_key: currentKey }).catch(function () { return null; }).then(function (session) {
+      if (session && session.tier === 'admin') return importWithDirectorKey(currentKey);
+      var code = window.prompt('Director passcode to sync Tuesday tasks');
+      if (!code || !code.trim()) throw new Error('Director task sync was cancelled. LP and RM snapshots were saved, but LP tasks still need Director sync.');
+      return importWithDirectorKey(code.trim());
+    }).then(function (result) {
+      return loadAll().catch(function (error) { return error; }).then(function (refreshError) {
+        var tasks = (S.tasks || []).filter(function (task) {
+          return task.task_type === 'tuesday' && String(task.plan_week || task.due_date || '').slice(0, 10) === String(result.tuesday || weekDate).slice(0, 10);
+        });
+        var assigned = tasks.filter(function (task) { return !!(task.owner_lp || task.coverage_lp); });
+        var completed = tasks.filter(function (task) { return task.status === 'completed'; });
+        return Object.assign({}, result, {
+          tuesday_worklist_count: tasks.length,
+          tuesday_assigned_count: assigned.length,
+          tuesday_completed_count: completed.length,
+          tuesday_remaining_count: tasks.filter(function (task) { return !['completed', 'cancelled'].includes(task.status); }).length,
+          refresh_error: refreshError instanceof Error ? refreshError.message : null
+        });
+      });
+    });
+  };
   window.CoreApp = { open: openView, openTuesdayWorklist: openTuesdayWorklist, renderCoaching: renderCoaching, managerSignIn: managerSignIn, openImports: function () { S.cmdTab = 'data'; openView('core-command'); }, reload: loadAll, state: S, renderToday: renderToday, refreshBuilderTile: refreshBuilderTile, renderWeeklyActions: renderWeeklyActions, renderPortfolioChanges: renderPortfolioChanges, _rpc: function (fn, args) { return apiAct(fn, args); } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

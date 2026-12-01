@@ -13882,7 +13882,7 @@ const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;'
 const meta=(s,k)=>{const m=String(s||'').match(new RegExp('\\['+k+':([^\\]]*)\\]','i'));return m?String(m[1]||'').trim():''};
 const tag=(k,v)=>{v=clean(v,220);return v?'['+k+':'+v+']':''};
 const dateText=v=>{if(!v)return'';if(v instanceof Date&&!isNaN(v))return v.getFullYear()+'-'+String(v.getMonth()+1).padStart(2,'0')+'-'+String(v.getDate()).padStart(2,'0');if(typeof v==='number'&&v>1000){const d=new Date(Math.round((v-25569)*86400000));return isNaN(d)?'':d.toISOString().slice(0,10)}const d=new Date(v);return isNaN(d)?'':d.toISOString().slice(0,10)};
-const weekStart=v=>{const d=new Date((v||new Date().toISOString().slice(0,10))+'T12:00:00');if(isNaN(d))return'';d.setDate(d.getDate()+(d.getDay()===0?-6:1-d.getDay()));return d.toISOString().slice(0,10)};
+const weekStart=v=>{const ny=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),d=new Date((v||ny)+'T12:00:00Z');if(isNaN(d))return'';d.setUTCDate(d.getUTCDate()+(d.getUTCDay()===0?-6:1-d.getUTCDay()));return d.toISOString().slice(0,10)};
 const weekEnd=v=>{const d=new Date(weekStart(v)+'T12:00:00');d.setDate(d.getDate()+6);return d.toISOString().slice(0,10)};
 const lpShort=v=>{const s=norm(v);if(!s)return'';if(s.includes('de la riva')||s==='karen')return'Karen';if(s.includes('mcmahon')||s==='osgood')return'Osgood';if(s.includes('johnston')||s==='jordan')return'Jordan';if(s.includes('saleh')||s==='said')return'Said';if(s.includes('dill')||s==='gavin')return'Gavin';if(s.includes('isaak')||s.includes('caldwell'))return'Isaak';return clean(v,100)};
 const placeholder=v=>{const s=norm(v).replace(/[^a-z0-9]+/g,' ');return !s||['na','n a','none','none none','null','unknown','tbd','0','00','000','0000','no agent','no buyer agent','no listing agent','unrepresented','not available'].includes(s)};
@@ -14007,13 +14007,45 @@ async function importLpTuesday(input){
       payload.push({agent_name:c.buyer||'Buyer agent missing',act_type:SNAP,act_date:w,outcome:'LP Transaction',notes,follow_up_date:w});
     }
     const headerNotes='[TUE_SPLIT_V310]'+tag('TUE_PLAN_BATCH',batch)+tag('TUE_PLAN_DATE',w)+tag('TUE_PLAN_LANE','LP_HEADER')+tag('ROW_COUNT',rows.length)+tag('SOURCE_FILE',file.name)+LPS.map(lp=>tag('LP_'+lp.toUpperCase(),counts[lp]||0)).join('')+tag('MERGED_ROWS',mergedRows);
+    let pipelineRows=[];
+    const tableSheet=wb.Sheets['Table'];
+    if(!tableSheet)throw new Error('The combined workbook must include its Table pipeline worksheet.');
+    const tableRaw=X.utils.sheet_to_json(tableSheet,{header:1,defval:null,raw:true}),tableHeader=v62Header(tableRaw,[['Loan Number','Loan #','Loan No']]);
+    if(tableHeader<0)throw new Error('The Table worksheet is missing its Loan Number header.');
+    const tableNames=(tableRaw[tableHeader]||[]).map(x=>String(x||'').trim());
+    for(const sourceRow of tableRaw.slice(tableHeader+1)){
+      if(!sourceRow.some(v=>v!==null&&v!==''))continue;
+      const row=mapRow(tableNames,sourceRow),loanNumber=clean(v62Get(row,['Loan Number','Loan #','Loan No']),80),borrower=clean(v62Get(row,['Borrower Name','Borrower','Client Name']),180);
+      if(!loanNumber||!borrower)continue;
+      const amountRaw=String(v62Get(row,['Loan Amount'])??'').replace(/[$,\\s]/g,''),amount=amountRaw&&Number.isFinite(Number(amountRaw))?Number(amountRaw):null;
+      pipelineRows.push({
+        loan_number:loanNumber,borrower_name:borrower,loan_purpose:clean(v62Get(row,['Loan Purpose','Purpose']),80),
+        loan_type:clean(v62Get(row,['Loan Type']),100),loan_program:clean(v62Get(row,['Loan Program']),240),loan_amount:amount,
+        est_closing_date:dateText(v62Get(row,['Est Closing Date','Estimated Closing Date','Closing Date'])),
+        cd_issued_date:dateText(v62Get(row,['Closing Disclosure - CD Date Issued','CD Date Issued'])),
+        last_milestone:clean(v62Get(row,['Last Finished Milestone','Milestone']),100),
+        milestone_date:dateText(v62Get(row,['Last Finished Milestone Date','Milestone Date'])),
+        lp2:clean(v62Get(row,['Loan Team Member Name - Loan Partner 2','Loan Partner 2','LP2']),100),
+        buyer_agent_name:clean(v62Get(row,['Buyers Agent Contact Name','Buyer Agent Contact Name','Buyer Agent Name']),180),
+        buyer_agent_phone:clean(v62Get(row,['Buyers Agent Phone','Buyer Agent Phone']),80),
+        buyer_agent_email:clean(v62Get(row,['Buyers Agent Email','Buyer Agent Email']),180),
+        referral_source_name:clean(v62Get(row,['Referral Source Name']),180),loan_processor:clean(v62Get(row,['Loan Processor']),140)
+      });
+    }
+    if(!pipelineRows.length)throw new Error('No pipeline rows with loan numbers were found in the Table worksheet.');
     /* Safe replace: rows first, header last. Until the header saves, the previous batch remains authoritative. */
     for(let i=0;i<payload.length;i+=75)await sbFetch('POST','amanda_activities',payload.slice(i,i+75));
     await sbFetch('POST','amanda_activities',{agent_name:'__LP_TUESDAY_PLAN__',act_type:SNAP,act_date:w,outcome:'Batch',notes:headerNotes,follow_up_date:null});
     await v64DeleteOldPlanLane(w,'LP',batch);
+    let pipelineResult=null,pipelineError='';
+    try{
+      if(typeof window.ctImportPipelineFromWeeklyHub!=='function')throw new Error('Director task sync is not ready. Refresh and retry.');
+      pipelineResult=await window.ctImportPipelineFromWeeklyHub(pipelineRows,file.name+' [Table]',w);
+    }catch(syncError){pipelineError=syncError&&syncError.message?syncError.message:String(syncError)}
+    window._v62LpImportResult={snapshotRows:rows.length,pipelineRows:pipelineRows.length,pipeline:pipelineResult,pipelineError:pipelineError};
     const countText=LPS.map(lp=>lp+' '+(counts[lp]||0)).join(' · ');
-    if(st){st.className='ct-v56-status ok';st.textContent='Loaded '+rows.length+' LP Tuesday calls · '+countText+(mergedRows?' · '+mergedRows+' duplicate/1st+2nd rows merged':'')+(missingBuyer?' · '+missingBuyer+' buyer contacts need review':'')+(unassigned?' · '+unassigned+' LP unassigned':'')+' ✓'}
-    await v63RefreshHubStatuses();if(window.currentUser)await loadLp(window.currentUser);if(typeof window.rmRefreshActiveContractBuyerAgents==='function')window.rmRefreshActiveContractBuyerAgents(true).catch(()=>{});if(typeof window.ctV56RefreshManagementStatus==='function')window.ctV56RefreshManagementStatus();
+    if(st){st.className='ct-v56-status '+(pipelineError?'err':'ok');st.textContent='Loaded '+rows.length+' LP Tuesday calls · '+countText+(mergedRows?' · '+mergedRows+' duplicate/1st+2nd rows merged':'')+(missingBuyer?' · '+missingBuyer+' buyer contacts need review':'')+(unassigned?' · '+unassigned+' LP unassigned':'')+' · '+pipelineRows.length+' pipeline rows · '+(pipelineError?'task sync failed: '+pipelineError:(pipelineResult.tuesday_worklist_count+' Tuesday tasks ('+pipelineResult.tuesday_completed_count+' complete, '+pipelineResult.tuesday_remaining_count+' remaining)'))}
+    await v63RefreshHubStatuses();if(window.currentUser)await v63RefreshHubStatuses();if(window.currentUser)await loadLp(window.currentUser);if(typeof window.rmRefreshActiveContractBuyerAgents==='function')window.rmRefreshActiveContractBuyerAgents(true).catch(()=>{});if(typeof window.ctV56RefreshManagementStatus==='function')window.ctV56RefreshManagementStatus();
   }catch(e){console.error(e);if(st){st.className='ct-v56-status err';st.textContent='LP upload not applied: '+(e.message||e)}}finally{input.value=''}
 }
 async function importRmTuesday(input){
@@ -14051,9 +14083,36 @@ async function importRmTuesday(input){
     for(let i=0;i<payload.length;i+=75)await sbFetch('POST','amanda_activities',payload.slice(i,i+75));
     await sbFetch('POST','amanda_activities',{agent_name:'__RM_TUESDAY_PLAN__',act_type:SNAP,act_date:w,outcome:'Batch',notes:headerNotes,follow_up_date:null});
     await v64DeleteOldPlanLane(w,'RM',batch);
-    if(st){st.className='ct-v56-status ok';st.textContent='Loaded '+rows.length+' RM Tuesday calls'+(mergedRows?' · '+mergedRows+' duplicate/1st+2nd rows merged':'')+(missing?' · '+missing+' listing contacts need review':'')+' ✓'}
+    window._v62RmImportResult={snapshotRows:rows.length,mergedRows:mergedRows,missingContacts:missing};if(st){st.className='ct-v56-status ok';st.textContent='Loaded '+rows.length+' RM Tuesday calls'+(mergedRows?' · '+mergedRows+' duplicate/1st+2nd rows merged':'')+(missing?' · '+missing+' listing contacts need review':'')+' ✓'}
     await v63RefreshHubStatuses();if(typeof window.ctV56RefreshManagementStatus==='function')window.ctV56RefreshManagementStatus();
   }catch(e){console.error(e);if(st){st.className='ct-v56-status err';st.textContent='RM upload not applied: '+(e.message||e)}}finally{input.value=''}
+}
+
+async function importCombinedTuesday(input){
+  const file=input.files&&input.files[0],status=document.getElementById('v62CombinedStatus');if(!file)return;
+  if(status){status.className='ct-v56-status';status.textContent='Reading '+file.name+'…'}
+  const makeInput=()=>({files:[file],value:''});
+  try{
+    await importLpTuesday(makeInput());
+    const lp=document.getElementById('v62LPStatus'),lpResult=window._v62LpImportResult||{};
+    await importRmTuesday(makeInput());
+    const rm=document.getElementById('v62RMStatus'),rmResult=window._v62RmImportResult||{};
+    const lpOk=!!(lp&&lp.classList.contains('ok')),rmOk=!!(rm&&rm.classList.contains('ok'));
+    if(status){
+      status.className='ct-v56-status '+(lpOk&&rmOk?'ok':'err');
+      const task=lpResult.pipeline||{},parts=[];
+      parts.push(lpOk?'LP snapshot '+(lpResult.snapshotRows||0)+' rows':'LP snapshot/task sync needs attention');
+      parts.push(rmOk?'RM listing list '+(rmResult.snapshotRows||0)+' rows':'RM import needs attention');
+      if(lpOk)parts.push('Core Tuesday tasks '+(task.tuesday_worklist_count||0)+' total, '+(task.tuesday_assigned_count||0)+' assigned, '+(task.tuesday_completed_count||0)+' complete, '+(task.tuesday_remaining_count||0)+' remaining');
+      if(lpResult.pipelineError)parts.push('LP task sync failed: '+lpResult.pipelineError);
+      if(task.refresh_error)parts.push('LP refresh needs retry: '+task.refresh_error);
+      status.textContent=(lpOk&&rmOk?'Verified combined import · ':'Partial import · ')+parts.join(' · ');
+    }
+    await v63RefreshHubStatuses();
+  }catch(error){
+    console.error('Combined Tuesday workbook import failed',error);
+    if(status){status.className='ct-v56-status err';status.textContent='Combined import failed: '+(error&&error.message?error.message:String(error))}
+  }finally{input.value=''}
 }
 
 async function v63RefreshHubStatuses(){
@@ -14076,13 +14135,14 @@ function installHub(){
   let s=document.getElementById('ctWeeklyOpsHub');
   if(s){v63RefreshHubStatuses();return s;}
   s=document.createElement('section');s.id='ctWeeklyOpsHub';s.innerHTML='<div class="ct-v56-hubgrid">'+
+     '<div class="ct-v56-hubcard management"><div class="ct-v56-kicker">TUESDAY UPDATES · ONE UPLOAD</div><h3>Combined LP + RM workbook</h3><p>Upload the weekly workbook once. This reads every LP worksheet and the RM worksheet, creates the LP Tuesday tasks, and refreshes both call lists.</p><button class="ct-v56-btn" type="button" onclick="v62PickCombined()">Upload combined Tuesday workbook</button><input id="v62CombinedFile" type="file" accept=".xlsx,.xls" style="display:none"><div id="v62CombinedStatus" class="ct-v56-status" role="status">No combined workbook uploaded in this session.</div></div>'+
     '<div class="ct-v56-hubcard"><div class="ct-v56-kicker">1 · ENCOMPASS</div><h3>Pipeline and Funded Units reports</h3><p>Upload the weekly Encompass pipeline report and the Funded Units report. These build every LP call list and the funded totals.</p><button class="ct-v56-btn" type="button" onclick="CoreApp.openImports()">Open weekly imports</button></div>'+
     '<div class="ct-v56-hubcard"><div class="ct-v56-kicker">2 · NEW-BUILD TRACKING</div><h3>LP Tuesday report (new builds)</h3><p>Upload the weekly LP Tuesday report. It marks which loans are new builds, which drives Builder follow-ups and the new-build check-ins.</p><button class="ct-v56-btn" type="button" onclick="v62PickLP()">Upload LP Tuesday report</button><input id="v62LPFile" type="file" accept=".xlsx,.xls" style="display:none"><div id="v62LPStatus" class="ct-v56-status">Checking this week\'s LP list…</div></div>'+
     '<div class="ct-v56-hubcard"><div class="ct-v56-kicker">3 · RM TUESDAY LIST</div><h3>RM listing-agent call list</h3><p>This file controls RM listing-agent Tuesday calls only. Re-uploading replaces only the RM plan for this week; LP work is untouched.</p><button class="ct-v56-btn" type="button" onclick="v62PickRM()">Upload RM Tuesday List</button><input id="v62RMFile" type="file" accept=".xlsx,.xls" style="display:none"><div id="v62RMStatus" class="ct-v56-status">Checking this week\'s RM list…</div></div>'+
-    '</div>';grid.appendChild(s);document.getElementById('v62LPFile').addEventListener('change',e=>importLpTuesday(e.target));document.getElementById('v62RMFile').addEventListener('change',e=>importRmTuesday(e.target));v63RefreshHubStatuses();return s;
+    '</div>';grid.appendChild(s);document.getElementById('v62LPFile').addEventListener('change',e=>importLpTuesday(e.target));document.getElementById('v62RMFile').addEventListener('change',e=>importRmTuesday(e.target));document.getElementById('v62CombinedFile').addEventListener('change',e=>importCombinedTuesday(e.target));v63RefreshHubStatuses();return s;
 }
 window.v63RefreshHubStatuses=v63RefreshHubStatuses;
-window.v62PickLP=()=>document.getElementById('v62LPFile')?.click();window.v62PickRM=()=>document.getElementById('v62RMFile')?.click();window.v310PickLP=window.v62PickLP;window.v310PickRM=window.v62PickRM;
+window.v62PickLP=()=>document.getElementById('v62LPFile')?.click();window.v62PickRM=()=>document.getElementById('v62RMFile')?.click();window.v62PickCombined=()=>document.getElementById('v62CombinedFile')?.click();window.v310PickLP=window.v62PickLP;window.v310PickRM=window.v62PickRM;
 
 function ensureExec(){let host=document.getElementById('v56Execution');if(host)return host;const anchor=document.getElementById('lp-weekly-execution-host');if(!anchor)return null;host=document.createElement('section');host.id='v56Execution';host.innerHTML='<div class="v56-exec-head"><div><h3>Builder follow-ups</h3><p>Log builder check-ins and new-build buyer follow-ups here.</p></div><div id="v56Summary" class="v56-summary">Loading…</div></div><div id="v56Rows"></div>';anchor.appendChild(host);return host}
 async function planState(lp){
