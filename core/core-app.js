@@ -118,14 +118,14 @@
   function apiAct(fn, args) { return rpc(fn, Object.assign({ p_key: activeKey(), p_actor: actor() }, args || {})); }
 
   // ================================================================ state
-  var S = { tier: null, tasks: [], loans: {}, coverage: [], corrections: [], signoffs: [], imports: [], loadedAt: null, loading: null, error: null,
+  var S = { tier: null, tasks: [], loans: {}, coverage: [], corrections: [], signoffs: [], imports: [], activityDay: null, activityIds: new Set(), loadedAt: null, loading: null, error: null,
     lpFilter: null, cmdTab: 'overview', tuesdayStatus: 'open', cmdPeriod: 'week', records: null, planPeriod: 'year', ext: null, scorecards: null, _rec: {} };
   function isManager() { return S.tier === 'manager' || S.tier === 'admin'; }
   function canWrite() { return S.tier === 'team' || isManager(); }
   function hasImport(kind) { return S.imports.some(function (r) { return r.kind === kind; }); }
 
   function clearCallAccess() {
-    Object.assign(S, { tier: null, tasks: [], loans: {}, coverage: [], corrections: [], signoffs: [], imports: [],
+    Object.assign(S, { tier: null, tasks: [], loans: {}, coverage: [], corrections: [], signoffs: [], imports: [], activityDay: null, activityIds: new Set(),
       records: null, _rec: {}, loadedAt: null });
     if ($('.cx-overlay[data-task]')) closeDrawer();
   }
@@ -142,6 +142,11 @@
       // A refresh may have read a row before a save finished on this device.
       var localTasks = new Map(S.tasks.map(function (task) { return [task.id, task]; }));
       S.tier = d.tier;
+      // Activity is based on dated, persisted contact events, not an old attempted status.
+      var activityDay = Array.isArray(d.activity_today) ? d.activity_day : null;
+      var activityIds = new Set(Array.isArray(d.activity_today) ? d.activity_today : []);
+      if (activityDay && activityDay === S.activityDay) S.activityIds.forEach(function (id) { activityIds.add(id); });
+      S.activityDay = activityDay; S.activityIds = activityIds;
       S.tasks = d.tasks.map(function (task) {
         var local = localTasks.get(task.id);
         return local && Number(local.row_version) > Number(task.row_version) ? local : task;
@@ -518,6 +523,30 @@
     if (!tasks.length) return '<div class="cx-empty">' + esc(emptyText || 'Nothing here.') + '</div>';
     return '<div class="cx-list">' + tasks.slice().sort(sortWork).map(itemHtml).join('') + '</div>';
   }
+  // Daily execution is separate from workflow completion. An attempted call only
+  // counts on the day a contact event was saved; referrals and follow-ups remain open.
+  function dailyCallActivity(day, t0, activityDay, activityIds) {
+    var resolvedIds = new Set(day.completed.filter(function (t) { return t.due_date <= t0; }).map(function (t) { return t.id; }));
+    var ready = activityDay === t0;
+    var addressed = day.required.filter(function (t) { return resolvedIds.has(t.id) || (ready && activityIds.has(t.id)); });
+    var addressedIds = new Set(addressed.map(function (t) { return t.id; }));
+    return { ready: ready, required: day.required, addressed: addressed,
+      remaining: day.required.filter(function (t) { return !addressedIds.has(t.id); }),
+      followups: day.remaining,
+      pct: day.required.length ? Math.round(100 * addressed.length / day.required.length) : null };
+  }
+  function dailyCallActivityHtml(day, t0, loaded) {
+    if (!loaded) return 'Waiting for shared data…';
+    var a = dailyCallActivity(day, t0, S.activityDay, S.activityIds);
+    if (!a.required.length) return 'No required calls due today';
+    if (!a.ready) return 'Daily call activity unavailable. Refresh shared data. · ' + day.completed.filter(function (t) { return t.due_date <= t0; }).length + ' of ' + day.required.length + ' workflows resolved';
+    return '<b>' + a.addressed.length + ' of ' + a.required.length + ' required call tasks addressed today (' + a.pct + '%)</b>' +
+      (a.remaining.length ? ' · ' + a.remaining.length + ' to log' : ' · daily activity complete') +
+      (a.followups.length ? ' · ' + a.followups.length + ' workflows still open' : '') +
+      '<div class="cx-note" style="margin-top:4px">Saved call attempts count toward daily activity. Required referrals and follow-ups stay open until completed.</div>' +
+      (a.remaining.length ? '<details style="margin-top:8px"><summary class="cx-link" style="cursor:pointer">' + a.remaining.length + ' calls to log · View worklist</summary><div style="margin-top:8px">' + listHtml(a.remaining) + '</div></details>' : '') +
+      (a.followups.length ? '<details style="margin-top:8px"><summary class="cx-link" style="cursor:pointer">' + a.followups.length + ' open workflows · View follow-ups</summary><div style="margin-top:8px">' + listHtml(a.followups) + '</div></details>' : '');
+  }
   function lpBuckets(lp) {
     var t0 = today(), tue = L.tuesdayOf(t0), mine = L.currentTuesdayWork(S.tasks, t0).filter(function (t) { return owner(t) === lp; });
     var tueAssigned = mine.filter(function (t) {
@@ -760,7 +789,7 @@
       return (L.isIssue(t) ? '0' : close && close <= L.addDays(t0, 7) ? '1' + close : L.workDueDate(t) < t0 ? '2' + L.workDueDate(t) : '3' + L.workDueDate(t)) + borrowerOf(t);
     };
     todayCalls.sort(function (a, b) { return urgency(a).localeCompare(urgency(b)); });
-    var callList = '<section class="cx-card"><div class="cx-head"><div><h3 style="margin:0">Today\'s calls · ' + todayCalls.length + '</h3><div class="cx-sub">Most urgent first: client concerns, then closings in the next 7 days, then overdue calls.</div></div></div>' +
+    var callList = '<section class="cx-card"><div class="cx-head"><div><h3 style="margin:0">Today\'s calls &amp; follow-ups · ' + todayCalls.length + '</h3><div class="cx-sub">Most urgent first: client concerns, then closings in the next 7 days, then overdue calls.</div></div></div>' +
       (todayCalls.length ? '<div class="cx-list" style="margin-top:10px">' + todayCalls.map(itemHtml).join('') + '</div>' : '<div class="cx-empty" style="margin-top:10px">' + (loaded ? 'You\'re all caught up. No calls due today.' : 'Loading your calls…') + '</div>') + '</section>';
     var bStatus = builderStatus(lp);
     var tiles = [
@@ -777,7 +806,7 @@
     var d = B.day;
     host.innerHTML = '<div class="cx-stack">' +
       '<div class="cx-head"><div><div class="cx-kicker">' + esc(new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: L.TZ })) + '</div><h2>' + esc(lp) + ' · Your Work</h2>' +
-      '<div class="cx-sub">' + (!loaded ? 'Waiting for shared data…' : d.required.length ? d.completed.filter(function (t) { return t.due_date <= t0; }).length + ' of ' + d.required.length + ' required calls done today (' + d.pct + '%)' + (d.remaining.length ? ' · ' + d.remaining.length + ' to go' : ' · all done') : 'No required calls due today') + '</div></div>' + syncLine() + '</div>' +
+      '<div class="cx-sub">' + dailyCallActivityHtml(d, t0, loaded) + '</div></div>' + syncLine() + '</div>' +
       (S.error ? '<div class="cx-err">' + esc(S.error) + '</div>' : '') + (panel ? '<button type="button" class="cx-btn" data-lp-back>← Back to Your Work</button>' + (panels[panel] || '') : shortcuts) + '</div>';
     bindAccess(host);
     var back = $('[data-lp-back]', host);
@@ -1261,6 +1290,15 @@
   function logEvents(row, evs) {
     if (!evs.length) return Promise.resolve();
     return apiAct('core_api_log_events', { p_events: evs.map(function (e) { return Object.assign({ task_id: row.id }, e); }) })
+      .then(function (result) {
+        var t0 = today();
+        if (S.activityDay === t0 && evs.some(function (e) {
+          return ['attempt', 'conversation'].indexOf(e.event_type) >= 0 &&
+            ['borrower', 'buyer_agent'].indexOf(e.party) >= 0 &&
+            L.isoOfInstant(e.occurred_at || new Date().toISOString()) === t0;
+        })) S.activityIds.add(row.id);
+        return result;
+      })
       .catch(function (e) { toast('The call was saved, but its history entry failed: ' + friendlyServerError(e), true); });
   }
 
@@ -1595,7 +1633,7 @@
     var wk = L.weekMonday(t0), missingSc = S.scorecards && S.scorecards.ok ? LPS.filter(function (lp) { return !scorecardFor(lp, wk); }) : null;
     var tueOd = tue.outstanding.filter(function (t) { return L.workDueDate(t) < t0; });
     var tiles =
-      tileHtml('rec:' + reg('team-req', 'Team required work today', team.required), 'Team execution today', team.pct === null ? 'No calls due' : team.pct + '%', team.completed.length + ' done · ' + team.remaining.length + ' outstanding', 'hero') +
+      tileHtml('rec:' + reg('team-req', 'Team required work today', team.required), 'Team workflow completion today', team.pct === null ? 'No calls due' : team.pct + '%', team.completed.filter(function (t) { return t.due_date <= t0; }).length + ' resolved · ' + team.remaining.length + ' still open', 'hero') +
       tileHtml('rec:' + reg('overdue', 'All overdue work', overdueAll), 'Overdue', countOrComplete(overdueAll.length, true), 'Carried forward', stateCls(overdueAll.length, true, true)) +
       tileHtml('rec:' + reg('concerns', 'Client concerns and escalations', concerns), 'Client concerns', countOrComplete(concerns.length, true), 'Unresolved or escalated', stateCls(concerns.length, true, true)) +
       tileHtml('tab:scorecards', 'Missing scorecards', missingSc === null ? 'No data' : countOrComplete(missingSc.length, true), missingSc === null ? 'Scorecards could not be read' : missingSc.length ? esc(missingSc.join(', ')) : 'All entered this week', missingSc === null ? 'is-na' : stateCls(missingSc.length, true, true)) +
