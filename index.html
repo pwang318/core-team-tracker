@@ -13909,7 +13909,7 @@ async function deletePlanLane(w,lane){
   const ids=(rows||[]).filter(r=>wanted.has(meta(r.notes,'TUE_PLAN_LANE'))).map(r=>r.id).filter(Boolean);
   for(let i=0;i<ids.length;i+=100)await sbFetch('DELETE','amanda_activities?id=in.('+ids.slice(i,i+100).map(encodeURIComponent).join(',')+')').catch(()=>{});
 }
-function v62Sheet(wb,names){for(const n of names){if(wb.Sheets[n])return wb.Sheets[n]}return wb.Sheets[wb.SheetNames[0]]||null}
+function v62Sheet(wb,names){for(const n of names){const actual=wb.SheetNames.find(k=>norm(k)===norm(n));if(actual&&wb.Sheets[actual])return wb.Sheets[actual]}return wb.SheetNames.length===1?wb.Sheets[wb.SheetNames[0]]||null:null}
 function v62Header(rows,groups){for(let i=0;i<Math.min(rows.length,20);i++){const z=(rows[i]||[]).map(x=>norm(x));if(groups.every(g=>g.some(a=>z.includes(norm(a)))))return i}return-1}
 function v62Get(r,aliases){for(const a of aliases){if(Object.prototype.hasOwnProperty.call(r,a)&&String(r[a]??'').trim()!=='')return r[a]}const entries=Object.entries(r);for(const a of aliases){const want=norm(a);const hit=entries.find(([k,v])=>norm(k)===want&&String(v??'').trim()!=='');if(hit)return hit[1]}return''}
 function v62Stable(seed){return legacyKey(String(seed||'').toLowerCase().replace(/\s+/g,' ').trim())}
@@ -14020,7 +14020,7 @@ async function importRmTuesday(input){
   const file=input.files&&input.files[0],st=document.getElementById('v62RMStatus');if(!file)return;
   if(st){st.className='ct-v56-status';st.textContent='Reading '+file.name+'…'}
   try{
-    const X=await xlsx(),wb=X.read(await file.arrayBuffer(),{type:'array',cellDates:true}),ws=v62Sheet(wb,['RM LISTING AGENT CALLS','RM TUESDAY CALLS','RM CALLS','LISTING AGENT CALLS']);
+    const X=await xlsx(),wb=X.read(await file.arrayBuffer(),{type:'array',cellDates:true}),ws=v62Sheet(wb,['RM LISTING AGENT CALLS','RM TUESDAY CALLS','RM CALLS','LISTING AGENT CALLS','RM']);
     if(!ws)throw new Error('No worksheet found in the RM Tuesday workbook.');
     const raw=X.utils.sheet_to_json(ws,{header:1,defval:null,raw:true}),hi=v62Header(raw,[['Borrower Name','Borrower','Client Name']]);if(hi<0)throw new Error('Could not find Borrower Name in the RM list.');
     const h=(raw[hi]||[]).map(x=>String(x||'').trim()),w=weekStart(),batch='RM-TUE-'+w.replace(/-/g,'')+'-'+Date.now(),candidates=[];let sourceRows=0;
