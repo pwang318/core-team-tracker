@@ -968,7 +968,7 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
 </div>
 </div>
 <div aria-label="Core Team Tracker navigation" class="who-bar">
-<div class="ct-nav-section"><div class="ct-nav-label">TEAM</div><button class="who-btn ct-nav-btn wb-Snapshot" data-route="snapshot" onclick="lpv2Route('snapshot',this)" type="button"><span class="ct-nav-icon">▦</span><span>Team Snapshot</span></button><button class="who-btn ct-nav-btn" data-route="portfolio" onclick="lpv2Route('portfolio',this)" type="button"><span class="ct-nav-icon">▤</span><span>Team Portfolio</span></button><button class="who-btn ct-nav-btn wb-ProductionManager" data-route="production-manager" onclick="lpv2Route('production-manager',this)" type="button"><span class="ct-nav-icon">◈</span><span>Production Manager</span></button></div>
+<div class="ct-nav-section"><div class="ct-nav-label">TEAM</div><button class="who-btn ct-nav-btn wb-Snapshot" data-route="snapshot" onclick="lpv2Route('snapshot',this)" type="button"><span class="ct-nav-icon">▦</span><span>Team Snapshot</span></button><button class="who-btn ct-nav-btn" data-route="portfolio" onclick="lpv2Route('portfolio',this)" type="button"><span>Portfolio</span></button><button class="who-btn ct-nav-btn wb-ProductionManager" data-route="production-manager" onclick="lpv2Route('production-manager',this)" type="button"><span class="ct-nav-icon">◈</span><span>Production Manager</span></button></div>
 <div class="ct-nav-section"><div class="ct-nav-label">LOAN PARTNERS</div>
 <button class="who-btn ct-nav-btn wb-Gavin" data-lp="Gavin" data-route="lp" onclick="lpv2Route('lp',this)" type="button">Gavin</button><button class="who-btn ct-nav-btn wb-Karen" data-lp="Karen" data-route="lp" onclick="lpv2Route('lp',this)" type="button">Karen</button><button class="who-btn ct-nav-btn wb-Osgood" data-lp="Osgood" data-route="lp" onclick="lpv2Route('lp',this)" type="button">Osgood</button><button class="who-btn ct-nav-btn wb-Jordan" data-lp="Jordan" data-route="lp" onclick="lpv2Route('lp',this)" type="button">Jordan</button><button class="who-btn ct-nav-btn wb-Said" data-lp="Said" data-route="lp" onclick="lpv2Route('lp',this)" type="button">Said</button><button class="who-btn ct-nav-btn wb-Isaak" data-lp="Isaak" data-route="lp" onclick="lpv2Route('lp',this)" type="button">Isaak</button></div>
 <div class="ct-nav-section"><div class="ct-nav-label">SHARED WORK</div><button class="who-btn ct-nav-btn wb-FaceTime" data-route="facetime" onclick="lpv2Route('facetime',this)" type="button">Face Time</button><button class="who-btn ct-nav-btn wb-Leads" data-route="leads" onclick="lpv2Route('leads',this)" type="button">Referral Leads</button><button class="who-btn ct-nav-btn" data-route="agent-health" onclick="lpv2Route('agent-health',this)" type="button">Agent Health / Roster</button><button class="who-btn ct-nav-btn" data-route="co-marketing" onclick="lpv2Route('co-marketing',this)" type="button"><span class="ct-nav-icon">◎</span><span>Co-Marketing</span></button><button class="who-btn ct-nav-btn wb-FileIntegrity" data-route="file-integrity" onclick="lpv2Route('file-integrity',this)" type="button">File Quality</button></div>
@@ -1857,7 +1857,7 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
 <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;flex-wrap:wrap;gap:10px">
 <div>
 <h1 style="font-size:25px;font-weight:800;color:var(--ct-navy);margin:0">Team Portfolio</h1>
-<div style="font-size:12px;color:var(--text-3);margin-top:3px">Team relationships, tier goals, referrals, health, and LP/RM ownership. Start with Overview for the meeting brief.</div>
+<div style="font-size:12px;color:var(--text-3);margin-top:3px">Review partner performance, growth opportunities and account ownership.</div>
 </div>
 <button class="btn btn-sm" onclick="lpPortfolioRefreshCurrent()">↻ Refresh</button>
 </div>
@@ -14716,7 +14716,19 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 })();
 </script>
 <!-- Velocify ownership safety: source records are retained pending Velocify confirmation. Never silently remove a disputed application row or reassign its original LP. -->
-<script defer src="./ui/director-only-warnings.js?v=20261110"></script><script defer src="./core/core-logic.js?v=20261201simplecalls"></script><script defer src="./core/core-app.js?v=20261201worklists-top"></script></body>
+<script defer src="./ui/director-only-warnings.js?v=20261110"></script><script defer src="./core/core-logic.js?v=20261201simplecalls"></script><script defer src="./core/core-app.js?v=20261201worklists-top"></script><style id="ct-three-section-mobile-cleanup">
+.who-bar .ct-nav-btn[data-route="portfolio"] .ct-nav-icon,.who-bar .ct-nav-btn[data-route="core-command"] .ct-nav-icon,.who-bar .ct-nav-btn[data-route="core-plan"] .ct-nav-icon{display:none!important}
+@media(max-width:900px){
+.who-bar{flex-wrap:wrap!important;overflow-x:visible!important;overflow-y:visible!important;white-space:normal!important;align-items:stretch!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important}
+.who-bar .ct-nav-btn{min-width:0!important;max-width:100%!important;white-space:normal!important;line-height:1.2!important;justify-content:center!important;text-align:center!important;padding:9px 7px!important;font-size:12px!important;flex:0 1 auto!important}
+.who-bar .ct-nav-btn[data-route="portfolio"],.who-bar .ct-nav-btn[data-route="core-command"],.who-bar .ct-nav-btn[data-route="core-plan"]{flex:1 1 calc((100% - 16px)/3)!important;min-height:44px!important;width:auto!important}
+#lpPortfolioTabs,#view-core-command .cx-tabs,#view-core-plan .cx-tabs,#view-production-manager .cx-tabs{display:flex!important;flex-wrap:wrap!important;gap:6px!important;overflow:visible!important;white-space:normal!important}
+#lpPortfolioTabs button,#view-core-command .cx-tab,#view-core-plan .cx-tab,#view-production-manager .cx-tab{flex:1 1 auto!important;min-width:0!important;white-space:normal!important;min-height:40px!important;font-size:12px!important}
+#view-portfolio,#view-core-command,#view-core-plan,#view-production-manager{min-width:0!important;max-width:100%!important}
+}
+</style><script id="ct-three-section-nav-labels">
+(function(){function simplify(){var names={'portfolio':'Portfolio','core-command':'Production','core-plan':'Growth Plan'};Object.keys(names).forEach(function(route){var b=document.querySelector('.who-bar [data-route="'+route+'"]');if(!b)return;var label=b.querySelector('span:last-child');if(label&&label.textContent!==names[route])label.textContent=names[route];});}function start(){var nav=document.querySelector('.who-bar');if(!nav)return;simplify();new MutationObserver(simplify).observe(nav,{childList:true,subtree:true});}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();})();
+</script></body>
 <script id="v313-all-call-export">
 (function(){
   const LPS=['Gavin','Karen','Osgood','Jordan','Said','Isaak'];
