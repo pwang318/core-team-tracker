@@ -1792,7 +1792,7 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
 <details id="ft-full-details" style="background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden">
 <summary style="cursor:pointer;padding:13px 16px;font-size:13px;font-weight:800;color:var(--text-1);background:#F8F9FB">All agents · filter by LP, tier or status</summary>
 <div style="padding:14px 16px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-<select id="ft-lp-filter" onchange="renderFaceTime()" style="border:1px solid var(--border);border-radius:7px;padding:7px 10px;font-size:12px;font-family:inherit;color:var(--text-1);background:var(--surface)">
+<select id="ft-owner-filter" aria-label="Assignment gaps" onchange="renderFaceTime()" style="padding:7px;border:1px solid var(--border);border-radius:7px"><option value="all">All assignments</option><option value="lp">Missing LP</option><option value="rm">Missing RM</option></select><select id="ft-lp-filter" onchange="renderFaceTime()" style="border:1px solid var(--border);border-radius:7px;padding:7px 10px;font-size:12px;font-family:inherit;color:var(--text-1);background:var(--surface)">
 <option value="all">All LPs</option><option value="Gavin">Gavin</option><option value="Karen">Karen</option><option value="Osgood">Osgood</option><option value="Jordan">Jordan</option><option value="Said">Said</option><option value="Isaak">Isaak</option>
 </select>
 <select id="ft-tier-filter" onchange="renderFaceTime()" style="border:1px solid var(--border);border-radius:7px;padding:7px 10px;font-size:12px;font-family:inherit;color:var(--text-1);background:var(--surface)">
@@ -7657,8 +7657,7 @@ async function loadFaceTime(){
     function ctResolveRmOwner(agentKey,tier){
       var rec=ctOwnerRecords[agentKey];
       if(rec&&rec.rms&&rec.rms.size===1)return Array.from(rec.rms)[0];
-      if(rec&&rec.rms&&rec.rms.size>1)return tier==="Channel"?"Nyny":"Amanda";
-      if(tier==="Channel")return"Nyny";
+      if(rec&&rec.rms&&rec.rms.size>1)return"Unassigned";
       return"Unassigned";
     }
     // v63 FACE TIME SOURCE OF TRUTH: only the latest Power BI-stamped ACTIVE PARTNER population
@@ -7784,6 +7783,7 @@ async function loadFaceTime(){
         ftRosterRows.filter(p=>p.lp!=='Isaak').length+" Face Time relationships"+(unassigned?" · "+unassigned+" missing LP":"")+" · "+ftRosterRows.filter(p=>!p.rm||p.rm==='Unassigned').length+" missing RM"+(ftSourceErrors.length?" · Source warning: "+ftSourceErrors.join("; "):""):
         "Agent roster unavailable. Profile rows: "+ftProfileRows.length+"; assignments: "+(r[4]||[]).length+"; Power BI stamp: "+(latestFtPbMs?"present":"missing")+(ftSourceErrors.length?"; errors: "+ftSourceErrors.join("; "):"")+". No data was deleted.";
     }
+    if(notice&&ftRosterRows.length){["lp","rm"].forEach(function(role){var count=ftAgentRows().filter(a=>!a[role]||a[role]==="Unassigned").length;var b=document.createElement("button");b.type="button";b.className="btn btn-sm";b.style.marginLeft="8px";b.textContent="Assign missing "+role.toUpperCase()+" ("+count+")";b.onclick=function(){["ft-lp-filter","ft-tier-filter","ft-status-filter","ft-comkt-filter"].forEach(id=>{var x=document.getElementById(id);if(x)x.value="all";});document.getElementById("ft-owner-filter").value=role;var d=document.getElementById("ft-full-details");if(d)d.open=true;renderFaceTime();document.getElementById("ft-list")?.scrollIntoView({block:"start"});};notice.appendChild(b);});}
     renderFaceTime();
   }catch(e){
     var msg="Face Time could not load: "+String(e&&e.message||e);
@@ -8327,6 +8327,9 @@ function renderFaceTime(){
   var now=new Date();
 
   var agentList=ftAgentRows();
+  var ownerFilter=(document.getElementById("ft-owner-filter")||{}).value||"all";
+  if(ownerFilter==="lp")agentList=agentList.filter(a=>!a.lp||a.lp==="Unassigned");
+  if(ownerFilter==="rm")agentList=agentList.filter(a=>!a.rm||a.rm==="Unassigned");
 
   if(lpF!=="all")agentList=agentList.filter(function(a){return a.lp===lpF;});
   if(tierF!=="all")agentList=agentList.filter(function(a){return a.tier===tierF;});
@@ -8395,7 +8398,7 @@ function renderFaceTime(){
       var rowStyle=a.coMkt?' style="background:#FAF7F2;border-left:3px solid #B45309;padding-left:8px;margin-left:-11px"':'';
       html2+='<div class="ft-row" data-agent="'+escHtml(a.name)+'"'+rowStyle+'>'
         +'<div class="ft-name"><button type="button" class="ft-inline-name" data-agent="'+escHtml(a.name)+'" data-lp="'+escHtml(a.lp)+'" style="background:none;border:0;padding:0;font:inherit;color:#155d85;text-decoration:underline;cursor:pointer;text-align:left">'+escHtml(displayName(a.name))+'</button><small class="ft-agent-context">'+escHtml(a.tier==='Channel'?'Channel':a.tier+'-Tier')+' · Every '+r.target+' days'+(a.priorityWhy?' · '+escHtml(a.priorityWhy):'')+'</small></div>'
-        +'<span style="font-size:11px;font-weight:600;color:'+r.lc+';min-width:50px">'+a.lp+'</span>'
+        +'<span class="ft-owner-edit" style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><label>LP <select class="ft-owner-lp" aria-label="Assigned LP">'+["Unassigned","Gavin","Karen","Osgood","Jordan","Said","Isaak"].map(v=>'<option'+(v===a.lp?' selected':'')+'>'+v+'</option>').join('')+'</select></label><label>RM <select class="ft-owner-rm" aria-label="Assigned RM">'+["Unassigned","Amanda","Nyny"].map(v=>'<option'+(v===a.rm?' selected':'')+'>'+v+'</option>').join('')+'</select></label><button type="button" class="btn btn-sm ft-owner-save">Save</button><small class="ft-owner-status" role="status"></small></span>'
         +'<span class="ft-days '+a.status+'">'+(a.days===null?"No visit":a.days===0?"Today":a.days+"d ago")+'</span>'
         +'<span class="ft-meta">'+(a.lastDate?"Last visit: "+fmtDate(a.lastDate)+(a.source?" · "+escHtml(displayName(a.source)):""):"No visits logged")+'</span>'
         +'<span class="ft-meta ft-due-label" style="color:'+(a.scheduled?"#365342":(r.overdue?"#DC2626":"#0A6B4C"))+'">'+(a.scheduled?('Booked '+fmtDate(a.scheduled.event_date)+(a.scheduled.event_time?' · '+String(a.scheduled.event_time).slice(0,5):'')):r.nextLabel)+'</span>'
@@ -8420,6 +8423,7 @@ function renderFaceTime(){
   });
   listEl.innerHTML=html2;
 
+  listEl.querySelectorAll(".ft-owner-save").forEach(function(btn){btn.addEventListener("click",async function(){var row=btn.closest(".ft-row"),lp=row.querySelector(".ft-owner-lp"),rm=row.querySelector(".ft-owner-rm"),status=row.querySelector(".ft-owner-status");btn.disabled=lp.disabled=rm.disabled=true;status.textContent="Saving…";try{await window.lpSaveAuthoritativeOwnership(row.dataset.agent,rm.value==="Unassigned"?"":rm.value,lp.value);await loadAgentAssignments();await loadFaceTime();showToast("Assignment saved and verified","success");}catch(e){status.textContent="Save could not be verified. Refresh and retry.";btn.disabled=lp.disabled=rm.disabled=false;}});});
   // Attach events after render (avoids all inline onclick issues)
   listEl.querySelectorAll(".ft-log-btn,.ft-cancel-btn").forEach(function(btn){
     btn.addEventListener("click",function(){ftToggleLog(this.dataset.fid);});
@@ -10347,8 +10351,8 @@ function pfrCurrentPowerBiSource(profiles,importRow,localSnapshot){
   var cohortTotal=Number(counts.A||0)+Number(counts.B||0)+Number(counts.C||0);
   var receiptTotal=receipt?Number(receipt.levels.A||0)+Number(receipt.levels.B||0)+Number(receipt.levels.C||0):0;
   var receiptMismatch=!!receipt&&cohortTotal>0&&receiptTotal!==cohortTotal;
-  var source=useReceipt?receipt:null,levels=(cohortTotal>0?counts:(source?source.levels:counts)),
-      sourceStamp=(cohortTotal>0?stamp:(source?source.imported_at:stamp));
+  var source=useReceipt&&String(importRow.errors||"0")==="0"?receipt:null,levels=source?source.levels:counts,
+      sourceStamp=source?source.imported_at:stamp;
   var snapMs=Date.parse(localSnapshot&&localSnapshot.imported_at||'')||0;
   var matchingLocal=localSnapshot&&snapMs&&Math.abs(snapMs-Date.parse(sourceStamp))<15*60*1000&&
     ['A','B','C'].every(function(k){return Number(localSnapshot.levels&&localSnapshot.levels[k]||0)===Number(levels[k]||0);});
@@ -10358,7 +10362,7 @@ function pfrCurrentPowerBiSource(profiles,importRow,localSnapshot){
   var profileTotal=Number(counts.A||0)+Number(counts.B||0)+Number(counts.C||0);
   return {levels:levels,stamp:sourceStamp,rawRows:source?source.raw_rows:(detail?detail.raw_rows:null),
     pipeline:source||detail,detail:detail,profiles:current,profileTotal:profileTotal,total:total,
-    syncNote:receiptMismatch?'Import receipt reports '+receiptTotal+' agents but the current classified roster contains '+cohortTotal+'. Using the agent-level roster; receipt needs reconciliation.':(profileTotal!==total?'Agent-level profiles show '+profileTotal+' of '+total+' active Power BI agents.':''),
+    syncNote:source&&receiptMismatch?'Official Power BI report: '+receiptTotal+' agents; '+cohortTotal+' linked roster profiles. Report totals are authoritative; agent-level lists are partial.':(profileTotal!==total?'Agent-level profiles show '+profileTotal+' of '+total+' active Power BI agents.':''),
     receiptMismatch:receiptMismatch,
     source:source?'shared Power BI import receipt':'latest shared Power BI agent profiles'};
 }
@@ -10406,7 +10410,7 @@ async function pfrLoad(){
       // Real last-lead-date per agent from Velocify (trailing 12 months) — more accurate than
       // latest_lead_date on agent_profiles, which only updates when the Power BI import runs.
       sbFetch("GET","velocify_leads?select=lead_key,referral_partner_name,date_added,lead_source,lp_user&order=date_added.desc,lead_key.asc&limit=5000&date_added=gte."+(function(){var d=new Date();d.setFullYear(d.getFullYear()-1);return d.toISOString().slice(0,10);}())),
-      sbFetch("GET","powerbi_import_log?select=imported_at,source_app,rows_processed,matched,created,updated,skipped,errors&order=imported_at.desc&limit=20").catch(function(){return[];})
+      sbFetch("GET","powerbi_import_log?select=imported_at,source_app,rows_processed,errors&order=imported_at.desc&limit=20").catch(function(){return[];})
     ]);
     var allAgents=results[0]||[],allActs=results[1]||[],lpCalls=results[2]||[],migrations=results[3]||[],periodLeads=results[4]||[],monthLeads=results[5]||[],periodActs=results[6]||[],allBreads=results[7]||[],allLeads=results[8]||[],importLogs=results[9]||[],lastImportLog=(importLogs||[]).find(function(r){return String(r.source_app||"").indexOf("core-team-tracker")===0;})||null;
     if(allAgents.length>=2000||monthLeads.length>=5000||allLeads.length>=5000)throw new Error('Portfolio source exceeded its record limit. Counts are unavailable until the full source can be loaded.');
@@ -10449,14 +10453,14 @@ async function pfrLoad(){
       var rosterCount=Number(pbSource.profileTotal||0);
       var summaryStamp=Date.parse(sharedPopulation.stamp||'')||0;
       var rosterStamp=Date.parse(pbSource.stamp||'')||0;
-      if(!rosterCount || (summaryCount===rosterCount&&summaryStamp>=rosterStamp-15*60000)){
+      if(sharedPopulation.source_receipt_approved===true && summaryStamp>=rosterStamp-15*60000){
         pbSource.levels=Object.assign({},pbSource.levels,sharedPopulation.source_levels);
         pbSource.total=summaryCount;
         pbSource.stamp=sharedPopulation.stamp||pbSource.stamp;
         pbSource.rawRows=sharedPopulation.raw_rows;
       }else{
         pbSource.syncNote=(pbSource.syncNote?pbSource.syncNote+' ':'')+
-          'Power BI summary says '+summaryCount+'; classified roster says '+rosterCount+'. Using the classified roster.';
+          'Shared report could not be verified against the current source date.';
       }
     }
     var latestPowerBiStamp=pbSource.stamp;
@@ -11607,7 +11611,7 @@ async function v33CancelSharedFaceTime(){var id=document.getElementById('v33FtId
     // Channel is a separate 10+ closings overlay and does NOT subtract those agents from A.
     const [rows,logs]=await Promise.all([
       sbFetch("GET","agent_profiles?select=agent_name,tier,powerbi_level,closes_past_year,total_leads_past_year,relationship_status,do_not_contact,powerbi_last_seen_at&limit=5000"),
-      sbFetch("GET","powerbi_import_log?select=imported_at,source_app&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1").catch(()=>[])
+      sbFetch("GET","powerbi_import_log?select=imported_at,source_app,errors&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1").catch(()=>[])
     ]);
     if(!Array.isArray(rows)||rows.length>=5000)throw new Error('Current Power BI profile data unavailable or incomplete.');
     let local=null;try{local=window.CT_POWERBI_SNAPSHOT||JSON.parse(localStorage.getItem('ct_powerbi_snapshot_v1')||'null')}catch(e){}
@@ -14905,7 +14909,7 @@ function show(title,sub,source,headers,rows){const x=modal();if(!x.m||!x.t||!x.s
 async function scores(){try{return await sbFetch('GET','lp_scorecards?week_key=eq.'+encodeURIComponent(week())+'&person=in.('+LPS.join(',')+')&select=person,data&limit=100')}catch(e){return[]}}
 function lpName(v){const s=String(v||'').trim();return LPS.find(x=>s.toLowerCase().includes(x.toLowerCase()))||s||'Unassigned'}
 async function weekly(key,label){const rows=await scores(),by={};rows.forEach(r=>by[r.person]=r.data||{});show(label,'Current week · '+week(),'LP-entered weekly scorecards. These rows show exactly who entered each total; buyer names are not fields in this scorecard source.',['Loan Partner','Logged','Scorecard status','Exact source detail'],LPS.map(lp=>[lp,String(total(by[lp]||{},key)),by[lp]?'Submitted':'Missing','Open LP scorecard →']));const x=modal();[...x.b.querySelectorAll('.ct-detail-row:not(.head)')].forEach((el,i)=>{const lp=LPS[i];el.classList.add('ct-agent-drill');el.setAttribute('role','button');el.setAttribute('tabindex','0');el.onclick=()=>{window.lpv3CloseSnapshotDrill&&window.lpv3CloseSnapshotDrill();if(typeof pmOpenScorecard==='function')pmOpenScorecard(lp)};el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click()}}})}
-async function powerRows(metric){const key=metric==='active_prequals'?'active_prequals':'active_pipeline',label=metric==='active_prequals'?'Active prequals by agent':'Active pipeline by agent';try{const receipts=await sbFetch('GET','powerbi_import_log?select=imported_at,source_app&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1');const receipt=receipts[0];if(!receipt)throw Error('No shared Power BI report');const tag=metric==='active_prequals'?'preq':'pipe',expected=Number((String(receipt.source_app).match(new RegExp('(?:^|;)'+tag+'=(\\d+)'))||[])[1]);let snap=window.ctGetCurrentPowerBiSnapshot?.();const agents=Object.values(snap?.by_agent||{}).filter(a=>Number(a[key]||0)>0).sort((a,b)=>Number(b[key])-Number(a[key]));const sum=agents.reduce((n,a)=>n+Number(a[key]),0);const stamp=String(receipt.imported_at).slice(0,10);const matched=Number.isFinite(expected)&&sum===expected;show(label,(Number.isFinite(expected)?expected:'Unavailable')+' total · report '+stamp,matched?'Shared Power BI total; available agent detail reconciles to this total.':'Shared Power BI receipt. Agent detail is unavailable or does not reconcile on this device; no stale breakdown is shown.',['Agent name','Count','Tier','Roster status'],matched?agents.map(a=>[a.name||'Agent name unavailable',String(Number(a[key])),a.level||'Tier not recorded',a.official_active===false?'Not on active roster':'Active roster']):[])}catch(e){show(label,'Report unavailable','Shared Power BI report could not be loaded.',['Agent','Count'],[])}}
+async function powerRows(metric){const key=metric==='active_prequals'?'active_prequals':'active_pipeline',label=metric==='active_prequals'?'Active prequals by agent':'Active pipeline by agent';try{const receipts=await sbFetch('GET','powerbi_import_log?select=imported_at,source_app,errors&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1');const receipt=receipts[0];if(!receipt)throw Error('No shared Power BI report');const tag=metric==='active_prequals'?'preq':'pipe',expected=Number((String(receipt.source_app).match(new RegExp('(?:^|;)'+tag+'=(\\d+)'))||[])[1]);let snap=window.ctGetCurrentPowerBiSnapshot?.();const agents=Object.values(snap?.by_agent||{}).filter(a=>Number(a[key]||0)>0).sort((a,b)=>Number(b[key])-Number(a[key]));const sum=agents.reduce((n,a)=>n+Number(a[key]),0);const stamp=String(receipt.imported_at).slice(0,10);const matched=Number.isFinite(expected)&&sum===expected;show(label,(Number.isFinite(expected)?expected:'Unavailable')+' total · report '+stamp,matched?'Shared Power BI total; available agent detail reconciles to this total.':'Shared Power BI receipt. Agent detail is unavailable or does not reconcile on this device; no stale breakdown is shown.',['Agent name','Count','Tier','Roster status'],matched?agents.map(a=>[a.name||'Agent name unavailable',String(Number(a[key])),a.level||'Tier not recorded',a.official_active===false?'Not on active roster':'Active roster']):[])}catch(e){show(label,'Report unavailable','Shared Power BI report could not be loaded.',['Agent','Count'],[])}}
 const norm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 function tag(notes,key){const m=String(notes||'').match(new RegExp('\\['+key+':([^\\]]*)\\]','i'));if(!m)return'';try{return decodeURIComponent(m[1])}catch(e){return m[1]}}
 async function lpBuyers(lp,key,label,count){const x=modal();x.t.textContent=lp+' · '+label;x.s.textContent='Scorecard total '+count+' · current week';x.b.innerHTML='<div class="ct-detail-empty">Loading buyer and milestone detail…</div>';let vel=[],tx=[];try{[vel,tx]=await Promise.all([sbFetch('GET','velocify_leads?select=*&order=date_added.desc&limit=20000').catch(()=>[]),sbFetch('GET','amanda_activities?act_type=eq.Transaction%20Snapshot&select=act_date,created_at,notes&order=created_at.desc&limit=5000').catch(()=>[])])}catch(e){}const out=[],seen=new Set(),want=norm(lp);(tx||[]).forEach(r=>{if(norm(tag(r.notes,'LP_OWNER'))!==want)return;const buyer=tag(r.notes,'TXN_CLIENT')||'Buyer name unavailable',k=norm(buyer);if(seen.has(k))return;seen.add(k);out.push([buyer,tag(r.notes,'BUYER_AGENT')||tag(r.notes,'TUE_CONTACT_NAME')||'Agent not recorded',tag(r.notes,'TXN_MILESTONE')||'Milestone not recorded',String(tag(r.notes,'TXN_CLOSE_DATE')||r.act_date||'Date unavailable').slice(0,10)])});(vel||[]).forEach(r=>{if(norm(lpName(r.lp_user||r.lp||r.owner))!==want)return;const buyer=r.buyer_name||r.borrower_name||r.customer_name||'Buyer name unavailable',k=norm(buyer);if(seen.has(k))return;seen.add(k);out.push([buyer,r.referral_partner_name||r.agent_name||r.realtor_name||'Agent not recorded',r.status||'Status not recorded',String(r.last_update||r.date_added||'Date unavailable').slice(0,10)])});show(lp+' · '+label,'Scorecard total '+count+' · current week','The scorecard stores the LP total but not buyer names. This list shows the related buyers currently available for that LP in Encompass and Velocify; it is supporting context, not a forced one-to-one match.',['Buyer','Agent / referral partner','Current milestone / status','Current date'],out)}
