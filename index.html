@@ -7771,7 +7771,7 @@ async function loadFaceTime(){
         next_growth_opportunity:p.next_growth_opportunity||"",latest_lead_date:p.latest_lead_date||null,
         closes_past_year:p.closes_past_year||0,total_leads_past_year:p.total_leads_past_year||0});
     });
-    ftRosterRows=Array.from(uniqueFt.values());
+    ftRosterRows=Array.from(uniqueFt.values());ftActiveProfiles.forEach(p=>{if(p.agent_name&&p.display_name&&!String(p.display_name).startsWith('__'))ctDisplayNames[String(p.agent_name).trim().toLowerCase()]=p.display_name;});
     window.CT_FT_ROSTER_LOADED=!!ftRosterRows.length;
     window.CT_FT_VISITS_LOADED=!ftSourceErrors.some(function(x){return x.startsWith("RM visit history:")||x.startsWith("LP visit history:");});
     var notice=document.getElementById("ft-roster-notice");
@@ -7781,7 +7781,7 @@ async function loadFaceTime(){
       notice.style.cssText="padding:10px 12px;margin-bottom:12px;font-size:12px;border-radius:8px;background:"+(ftRosterRows.length&&ftSourceLabel==="Latest shared Power BI profiles"&&!ftSourceErrors.length?"#eff8f2":"#fff6e8")+";color:#2c4861;border:1px solid #d7e4eb";
       var unassigned=ftRosterRows.filter(function(p){return !p.lp||p.lp==="Unassigned";}).length;
       notice.textContent=ftRosterRows.length?
-        ftRosterRows.length+" agents eligible for Face Time"+(unassigned?" · "+unassigned+" need an LP assigned":"")+(ftSourceErrors.length?" · Source warning: "+ftSourceErrors.join("; "):""):
+        ftRosterRows.filter(p=>p.lp!=='Isaak').length+" Face Time relationships"+(unassigned?" · "+unassigned+" missing LP":"")+" · "+ftRosterRows.filter(p=>!p.rm||p.rm==='Unassigned').length+" missing RM"+(ftSourceErrors.length?" · Source warning: "+ftSourceErrors.join("; "):""):
         "Agent roster unavailable. Profile rows: "+ftProfileRows.length+"; assignments: "+(r[4]||[]).length+"; Power BI stamp: "+(latestFtPbMs?"present":"missing")+(ftSourceErrors.length?"; errors: "+ftSourceErrors.join("; "):"")+". No data was deleted.";
     }
     renderFaceTime();
@@ -7900,21 +7900,21 @@ function renderFtPriority(){
   var lps=["Gavin","Karen","Osgood","Jordan","Said"],html="",focusTotal=0;
   lps.forEach(function(lp){
     var list=ftPriorityForLp(lp,3);focusTotal+=list.length;
-    html+='<div style="border-top:1px solid #ECE8F5;padding:10px 0 8px">'
-      +'<div style="font-size:12px;font-weight:800;color:#071B37;margin-bottom:6px">'+lp+'</div>';
+    html+='<details '+(lp===(document.getElementById('ft-lp-filter')||{}).value?'open':'')+' style="border-top:1px solid #ECE8F5;padding:10px 0 8px">'
+      +'<summary style="cursor:pointer;font-size:12px;font-weight:800;color:#071B37;margin-bottom:6px">'+lp+' · '+list.length+' priorities</summary>';
     if(!list.length){html+='<div style="font-size:12px;color:var(--text-3)">No active assigned partners.</div>';}
     list.forEach(function(a){
       var last=a.lastDate?(a.days+"d since last visit"):'Book first visit';
       var due=a.scheduled?('Booked '+a.scheduled.event_date+(a.scheduled.event_time?' · '+String(a.scheduled.event_time).slice(0,5):'')):(a.days===null?'Book first visit':(a.days>a.target?'Overdue '+(a.days-a.target)+'d':a.days===a.target?'Due today':'Due in '+(a.target-a.days)+'d'));
       var dueColor=a.scheduled?'#365342':((a.days===null||a.days>=a.target)?'#A32D2D':'#5C4A35');
       html+='<div style="display:grid;grid-template-columns:minmax(180px,1fr) 62px minmax(125px,.8fr) auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #F2F0F7">'
-        +'<div><span style="font-size:12.5px;font-weight:700;color:var(--text-1)">'+displayName(a.name)+'</span> <span class="badge badge-'+String(a.tier).toLowerCase()+'" style="font-size:9px">'+a.tier+'</span></div>'
+        +'<div><span style="font-size:12.5px;font-weight:700;color:var(--text-1)">'+escHtml(displayName(a.name))+'</span> <span class="badge badge-'+String(a.tier).toLowerCase()+'" style="font-size:9px">'+a.tier+'</span></div>'
         +'<div style="font-size:11px;color:var(--text-3)">'+last+'</div>'
         +'<div style="font-size:11px;font-weight:700;color:'+dueColor+'">'+due+'</div>'
         +'<span style="display:flex;gap:5px;justify-content:flex-end"><button type="button" class="ft-priority-book" data-agent="'+escHtml(a.name)+'" data-lp="'+escHtml(lp)+'" data-id="'+escHtml(String(a.scheduled&&a.scheduled.id||""))+'" style="border:1px solid #BFD1C2;background:#F4F8F4;color:#365342;border-radius:6px;padding:5px 8px;font-size:10px;font-weight:700;cursor:pointer">'+(a.scheduled?'Open':'Book')+'</button><button type="button" class="ft-priority-log" data-agent="'+escHtml(a.name)+'" data-lp="'+escHtml(lp)+'" style="border:1px solid #CDEAF2;background:#EFF9FC;color:#071B37;border-radius:6px;padding:5px 8px;font-size:10px;font-weight:700;cursor:pointer">Log visit</button></span>'
         +'</div>';
     });
-    html+='</div>';
+    html+='</details>';
   });
   el.innerHTML=html;
   el.querySelectorAll(".ft-priority-log").forEach(function(btn){btn.addEventListener("click",function(){ftOpenAgentLog(this.dataset.agent,this.dataset.lp);});});
