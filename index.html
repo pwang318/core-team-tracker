@@ -8275,46 +8275,38 @@ async function ctLoadRecentRmRelationshipNotes(lp){
 window.ctLoadRecentRmRelationshipNotes=ctLoadRecentRmRelationshipNotes;
 
 async function ctLoadRmFlagsForLp(lp){
-  var panel=document.getElementById("lp-rm-flags-for-you"),host=document.getElementById("lp-rm-flags-for-you-list");if(!panel||!host)return;
-  try{
-    var rows=await sbFetch("GET","rm_lp_flags?lp=eq."+encodeURIComponent(lp||"")+"&select=*&order=created_at.desc&limit=30").catch(function(){return[];});
-    rows=Array.isArray(rows)?rows:[];
-    if(!rows.length){panel.style.display="none";host.innerHTML="";return;}
-    panel.style.display="block";
-    var open=rows.filter(function(r){return r.resolved!==true;}),handled=rows.filter(function(r){return r.resolved===true;}).slice(0,6);
-    var flagBadge=document.getElementById("lp-rm-flag-badge");
-    if(flagBadge){flagBadge.style.display=open.length?"inline-flex":"none";flagBadge.textContent=open.length+" ACTION"+(open.length===1?"":"S")+" NEEDED";}
-    panel.style.background=open.length?"#FFFDFD":"#fff";
-    panel.style.borderColor=open.length?"#E4B7B7":"#D7E0EA";
-    panel.style.borderLeftColor=open.length?"#C83D3D":"#071B37";
-    var html="";
-    if(open.length){
-      html+='<div style="font-size:10.5px;font-weight:850;color:#A12727;text-transform:uppercase;letter-spacing:.04em;margin:4px 0 6px">Action needed · '+open.length+'</div>';
-      html+=open.map(function(r,i){
-        var rid=String(r.id),reply=String(r.lp_note||""),date=String(r.created_at||"").slice(0,10);
-        return'<div style="padding:9px 0;'+(i?'border-top:1px solid #F0E4C2;':'')+'"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><strong style="font-size:12.5px;color:#352D1D">'+escHtml(displayName(r.agent_name||"General"))+'</strong><div style="font-size:10.5px;color:#7B6E52;margin-top:2px">From '+escHtml(r.created_by||"RM")+(date?' · '+escHtml(fmt(date)):'')+'</div></div><span style="font-size:9.5px;font-weight:850;color:#A12727;background:#FFF1F1;border:1px solid #E3A0A0;border-radius:999px;padding:3px 7px">OPEN</span></div><div style="font-size:12px;color:#514A3A;line-height:1.5;margin-top:5px"><strong>RM note:</strong> '+escHtml(r.note||"")+'</div><textarea id="rm-lp-reply-'+rid+'" rows="2" placeholder="Reply back to RM..." style="width:100%;box-sizing:border-box;margin-top:7px;border:1px solid #DDCFA8;border-radius:7px;padding:7px 9px;font-size:12px;font-family:inherit;resize:vertical">'+escHtml(reply)+'</textarea><div style="display:flex;gap:7px;justify-content:flex-end;margin-top:6px"><button type="button" onclick="ctReplyToRmFlag('+JSON.stringify(rid)+','+JSON.stringify(lp)+')" style="border:1px solid #D7B85E;background:#FFF8E8;color:#745000;border-radius:6px;padding:5px 9px;font-size:11px;font-weight:800;cursor:pointer">Send reply</button><button type="button" onclick="ctHandleRmFlag('+JSON.stringify(rid)+','+JSON.stringify(lp)+')" style="border:0;background:#071B37;color:#fff;border-radius:6px;padding:5px 9px;font-size:11px;font-weight:800;cursor:pointer">Mark handled</button></div></div>';
-      }).join("");
-    }else html+='<div style="font-size:11.5px;color:#6C6252;padding:4px 0">No open RM flags for you right now.</div>';
-    if(handled.length){
-      html+='<details style="margin-top:8px"><summary style="cursor:pointer;font-size:11px;font-weight:800;color:#6C6252">Recently handled ('+handled.length+')</summary><div style="margin-top:5px">'+handled.map(function(r){var dt=String(r.resolved_at||r.created_at||"").slice(0,10);return'<div style="padding:7px 0;border-top:1px solid #F0EADF"><div style="font-size:11.5px;font-weight:700;color:#514A3A">'+escHtml(displayName(r.agent_name||"General"))+' <span style="font-size:10px;color:#15803d">✓ Handled</span></div><div style="font-size:11px;color:#6C6252;margin-top:2px"><strong>RM:</strong> '+escHtml(r.note||"")+'</div>'+(r.lp_note?'<div style="font-size:11px;color:#315B40;margin-top:2px"><strong>Your reply:</strong> '+escHtml(r.lp_note)+'</div>':'')+(dt?'<div style="font-size:9.5px;color:#8A806C;margin-top:2px">'+escHtml(fmt(dt))+'</div>':'')+'</div>';}).join("")+'</div></details>';
-    }
-    host.innerHTML=html;
-  }catch(e){console.error("RM→LP flags failed",e);panel.style.display="none";}
+ var panel=document.getElementById("lp-rm-flags-for-you"),host=document.getElementById("lp-rm-flags-for-you-list");if(!panel||!host)return;
+ panel.style.display="block";
+ try{
+  var open=await sbFetch("GET","rm_lp_flags?lp=eq."+encodeURIComponent(lp||"")+"&resolved=eq.false&select=*&order=due_date.asc,created_at.asc&limit=1000");
+  var handled=await sbFetch("GET","rm_lp_flags?lp=eq."+encodeURIComponent(lp||"")+"&resolved=eq.true&select=*&order=resolved_at.desc&limit=15");
+  if(!Array.isArray(open)||!Array.isArray(handled))throw Error("Handoffs unavailable");
+  var badge=document.getElementById("lp-rm-flag-badge");if(badge){badge.style.display=open.length?"inline-flex":"none";badge.textContent=open.length+" ACTION"+(open.length===1?"":"S")+" NEEDED";}
+  host.replaceChildren();
+  var title=document.createElement("strong");title.textContent=open.length+" open RM handoffs";host.append(title);
+  var help=document.createElement("p");help.textContent="Contact buyers using the secure CRM. No borrower details here. Confirm contact only after an actual conversation.";host.append(help);
+  open.forEach(function(row){
+   var card=document.createElement("section");card.style.cssText="border-top:1px solid #d7e0ea;padding:12px 0;display:grid;gap:6px";
+   var name=document.createElement("strong");name.textContent=displayName(row.agent_name)+" · "+row.note;
+   var info=document.createElement("small");info.textContent="From "+row.created_by+" · Due "+row.due_date+" · "+(row.lp_note||"Awaiting LP response");
+   var select=document.createElement("select");select.setAttribute("aria-label","LP outcome");
+   var choices=row.note==="Buyer introduction received"?["Contact attempted — follow-up required","Buyer contact confirmed","No buyer opportunity — closed"]:row.note==="Referral opportunity identified"?["Introduction not yet received","Contact attempted — follow-up required","No buyer opportunity — closed"]:row.note==="Service concern — coordinate securely"?["Contact attempted — follow-up required","Service concern addressed"]:["Contact attempted — follow-up required","Agent follow-up completed"];
+   var empty=document.createElement("option");empty.value="";empty.textContent="Select actual outcome";select.append(empty);
+   choices.forEach(function(v){var o=document.createElement("option");o.value=v;o.textContent=v;select.append(o)});
+   select.value=choices.includes(row.lp_note)?row.lp_note:"";
+   var due=document.createElement("input");due.type="date";due.value=row.due_date;due.setAttribute("aria-label","Next follow-up date");
+   var save=document.createElement("button");save.type="button";save.className="btn-sm";save.textContent="Save outcome";
+   var status=document.createElement("small");status.setAttribute("role","status");
+   save.onclick=async function(){if(!select.value){status.textContent="Choose actual outcome.";return}var final=["Buyer contact confirmed","No buyer opportunity — closed","Service concern addressed","Agent follow-up completed"].includes(select.value);if(!final&&!due.value){status.textContent="Set the next follow-up date.";return}save.disabled=true;try{var result=await sbFetch("PATCH","rm_lp_flags?id=eq."+encodeURIComponent(row.id)+"&lp=eq."+encodeURIComponent(lp)+"&resolved=eq.false",{lp_note:select.value,lp_note_by:lp,due_date:due.value||row.due_date,resolved:final});if(!Array.isArray(result)||!result.length){var check=await sbFetch("GET","rm_lp_flags?id=eq."+encodeURIComponent(row.id)+"&select=id,lp_note,resolved,due_date&limit=1");if(!check[0]||check[0].lp_note!==select.value||check[0].resolved!==final)throw Error("Save not verified")}status.textContent="Saved";await ctLoadRmFlagsForLp(lp);if(typeof window.ctLoadNotifications==="function")window.ctLoadNotifications();}catch(e){status.textContent="Not saved: "+(e.message||"Retry");save.disabled=false;}};
+   card.append(name,info,select,due,save,status);host.append(card);
+  });
+  if(handled.length){var details=document.createElement("details"),sum=document.createElement("summary");sum.textContent="Recent final outcomes ("+handled.length+")";details.append(sum);handled.forEach(function(row){var line=document.createElement("p");line.textContent=displayName(row.agent_name)+" · "+row.lp_note+" · "+String(row.resolved_at||"").slice(0,10);details.append(line)});host.append(details)}
+ }catch(e){host.textContent="RM handoffs unavailable. Refresh to verify; do not assume all work is complete.";}
 }
 window.ctLoadRmFlagsForLp=ctLoadRmFlagsForLp;
-async function ctReplyToRmFlag(id,lp){
-  var ta=document.getElementById("rm-lp-reply-"+id),note=(ta?ta.value:"").trim();if(!note){ctShowToast("Add a reply first");return;}
-  try{await sbFetch("PATCH","rm_lp_flags?id=eq."+encodeURIComponent(id),{lp_note:note,lp_note_at:new Date().toISOString(),lp_note_by:lp});ctShowToast("Reply sent to RM ✓");ctLoadRmFlagsForLp(lp);if(typeof window.ctLoadNotifications==="function")window.ctLoadNotifications();}catch(e){ctShowToast("Reply failed — check RM↔LP handoff setup");}
-}
-window.ctReplyToRmFlag=ctReplyToRmFlag;
-async function ctHandleRmFlag(id,lp){
-  try{
-    var rows=await sbFetch("GET","rm_lp_flags?id=eq."+encodeURIComponent(id)+"&select=lp_note&limit=1").catch(function(){return[];});
-    if(!rows||!rows[0]||!String(rows[0].lp_note||"").trim()){ctShowToast("Send a quick reply to RM before marking handled");return;}
-    await sbFetch("PATCH","rm_lp_flags?id=eq."+encodeURIComponent(id),{resolved:true,resolved_at:new Date().toISOString()});ctShowToast("Marked handled ✓");ctLoadRmFlagsForLp(lp);if(typeof window.ctLoadNotifications==="function")window.ctLoadNotifications();
-  }catch(e){ctShowToast("Could not mark handled");}
-}
-window.ctHandleRmFlag=ctHandleRmFlag;
+// Legacy callers must return to the structured outcome form rather than storing free text.
+window.ctReplyToRmFlag=function(id,lp){return ctLoadRmFlagsForLp(lp)};
+window.ctHandleRmFlag=function(id,lp){return ctLoadRmFlagsForLp(lp)};
 
 function renderLpFaceTimeFocus(lp){
   var el=document.getElementById("lp-facetime-focus");if(!el)return;
