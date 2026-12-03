@@ -13017,7 +13017,7 @@ window.lpv2Route=function(route,btn){
         return;
       }
       if(route==='partner-growth'){
-        const pf=document.querySelector('.ct-nav-btn[data-route="portfolio"]');if(typeof lpv2Route==='function'&&pf){await lpv2Route('portfolio',pf);const tb=[...document.querySelectorAll('#lpPortfolioTabs button')].find(b=>/Tier Growth/.test(b.textContent));if(tb)window.lpPortfolioTab('tier',tb);}
+        const pf=document.querySelector('.ct-nav-btn[data-route="portfolio"]');if(typeof lpv2Route==='function'&&pf){await lpv2Route('portfolio',pf);const tb=[...document.querySelectorAll('#lpPortfolioTabs button')].find(b=>/Tier Growth|Growth opportunities/i.test(b.textContent));if(tb)window.lpPortfolioTab('tier',tb);}
         return;
         try{
           if(typeof ctHydrateSharedPowerBiSnapshot==='function')await ctHydrateSharedPowerBiSnapshot();
