@@ -5524,7 +5524,7 @@ async function handleUpload(input){
         ["Email","Phone Number","Address","Birthday"].forEach(function(c){if((out[c]===null||out[c]===undefined||String(out[c]).trim()==="")&&next&&next[c]!==null&&next[c]!==undefined&&String(next[c]).trim()!=="")out[c]=next[c];});
         return out;
       }
-      var rawValidPbRows=rawRows.filter(function(row){var n=(row["Agent"]||"").toString().trim();return n&&n.toUpperCase()!=="AGENT"&&n.toUpperCase()!=="NAN"&&!ctExcludedFromActiveAgentRoster(n);});
+      var rawValidPbRows=rawRows.filter(function(row){var n=(row["Agent"]||"").toString().trim();return n&&n.toUpperCase()!=="AGENT"&&n.toUpperCase()!=="NAN";});
       var uniquePbMap=new Map();
       rawValidPbRows.forEach(function(row){var k=pbAgentKey(row);if(!k)return;uniquePbMap.set(k,uniquePbMap.has(k)?pbMergeRows(uniquePbMap.get(k),row):Object.assign({},row));});
       var rows=Array.from(uniquePbMap.values());
@@ -5537,7 +5537,7 @@ async function handleUpload(input){
         var sourceLevel=(row["Level"]||"").toString().trim().toUpperCase();
         var preq=parseInt(row["Active Prequals"])||0,pipe=parseInt(row["Active In Pipeline"])||0,closed12=parseInt(row["Closed Past Year"])||0,totalLeads12=parseInt(row["Total Leads Past Year"])||0;
         // A blank Power BI Level can still be a qualified C partner when the export records at least one lead.
-        var lv=(sourceLevel==="A"||sourceLevel==="B"||sourceLevel==="C")?sourceLevel:(!sourceLevel?(closed12>=4?"A":closed12>=2?"B":(closed12>=1||totalLeads12>=1)?"C":""):sourceLevel);
+        var lv=sourceLevel;
         if(lv==="A"||lv==="B"||lv==="C"){row["Level"]=lv;pbSnapshot.levels[lv]++;pbSnapshot.tier_agents[lv].push(rawName);}else if(!lv){pbSnapshot.levels.Blank++;pbSnapshot.tier_agents.Blank.push(rawName);}else{pbSnapshot.levels.Other++;pbSnapshot.tier_agents.Other.push(rawName);}
         pbSnapshot.active_prequals_total+=preq;pbSnapshot.active_pipeline_total+=pipe;pbSnapshot.closed_12mo_total+=closed12;
         if(preq>0)pbSnapshot.active_prequals_agents++;if(pipe>0)pbSnapshot.active_pipeline_agents++;if(closed12>0)pbSnapshot.closed_12mo_agents++;if(closed12>=10){pbSnapshot.levels.Channel++;pbSnapshot.tier_agents.Channel.push(rawName);}
@@ -5545,6 +5545,7 @@ async function handleUpload(input){
       });
       pbSnapshot.active_partner_rows=Number(pbSnapshot.levels.A||0)+Number(pbSnapshot.levels.B||0)+Number(pbSnapshot.levels.C||0);
       try{localStorage.setItem("ct_powerbi_snapshot_v1",JSON.stringify(pbSnapshot));window.CT_POWERBI_SNAPSHOT=pbSnapshot;}catch(snapshotErr){window.CT_POWERBI_SNAPSHOT=pbSnapshot;}
+      rows=rows.filter(function(row){return !ctExcludedFromActiveAgentRoster(row["Agent"]);});
       var up=[],added=0,updated=0,flagged=0;
       // Refresh the shared removed/inactive roster BEFORE processing Power BI. Otherwise a row
       // that still exists in the export can overwrite __REMOVED__ in agent_assignments and make
@@ -15059,17 +15060,9 @@ async function ctGetAlignedPowerBiSummaryV72(force){
     const scorePartners=rows.filter(p=>v72IsActivePartner(p,p,new Date())).length;
     const receipt=logs[0]?ctV72ParseReceipt(logs[0].source_app,logs[0].imported_at):null;
     const stamp=new Date(latestMs).toISOString();
-    const importRaw=receipt&&Math.abs((Date.parse(receipt.imported_at)||0)-latestMs)<120000?receipt.raw:rows.length;
-    const acknowledged=ctIsAcknowledgedNov9RosterExclusion(importRaw,rows.length,sourceLevels.A,sourceLevels.B,sourceLevels.C,stamp);
-    const effectiveRaw=acknowledged?rows.length:importRaw;
-    const data={
-      active_partner_rows:acknowledged?importRaw:rows.length,score_partner_rows:scorePartners,score_levels:scoreLevels,
-      managed_active_rows:managed.length,levels:scoreLevels,source_levels:(receipt&&(acknowledged||effectiveRaw>rows.length)?{A:receipt.A,B:receipt.B,C:receipt.C}:sourceLevels),
-      active_names:rows.map(p=>p.agent_name),raw_rows:effectiveRaw,raw_source_rows:importRaw,acknowledged_excluded_rows:acknowledged?5:0,stamp,imported_at:stamp,
-      profile_rows:rows.length,profile_behind:effectiveRaw!==rows.length,
-      unmatched_import_rows:Math.max(0,effectiveRaw-rows.length),
-      source:acknowledged?'November 9 Power BI receipt: 136 source agents; 131 linked profiles; 5 unmatched records remain in Director audit':effectiveRaw>rows.length?'latest Power BI import receipt; '+rows.length+' of '+effectiveRaw+' profiles matched':'shared Supabase Power BI profiles',verified:importRaw===rows.length||acknowledged,source_receipt_approved:acknowledged,record_match_verified:importRaw===rows.length
-    };
+    if(!receipt||String(logs[0].errors||'0')!=='0')throw Error('No confirmed shared Power BI report');
+    const official={A:receipt.A,B:receipt.B,C:receipt.C},officialTotal=official.A+official.B+official.C;
+    const data={active_partner_rows:officialTotal,score_partner_rows:scorePartners,score_levels:{...scoreLevels,Channel:receipt.Channel},managed_active_rows:managed.length,levels:scoreLevels,source_levels:official,active_names:rows.map(p=>p.agent_name),raw_rows:receipt.raw,raw_source_rows:receipt.raw,stamp:receipt.imported_at,imported_at:receipt.imported_at,profile_rows:rows.length,profile_behind:rows.length!==officialTotal,unmatched_import_rows:Math.max(0,officialTotal-rows.length),source:'Shared Power BI report totals; managed relationships tracked separately',verified:true,source_receipt_approved:true,record_match_verified:rows.length===officialTotal};
     V72_CACHE.data=data;V72_CACHE.at=Date.now();return data;
   })().finally(()=>{V72_CACHE.promise=null});
   return V72_CACHE.promise;
