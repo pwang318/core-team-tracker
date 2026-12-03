@@ -1448,21 +1448,21 @@
     return out;
   }
   var WARN_GROUPS = [
-    ['closing', 'Closing soon or client at risk', 'Fix today. These can delay or lose a closing.', 'var(--cx-bad, #B84A42)'],
-    ['quiet', 'Borrowers gone quiet', 'Reach them before a small issue becomes a surprise at closing.', '#C98A14'],
-    ['behind', 'LPs falling behind', 'Step in early. Offer coverage or a 10-minute check-in.', '#7A5AC8'],
-    ['leads', 'Leads and buyer agents going cold', 'A referral partner is waiting. Silence costs future referrals.', '#1E83A8']
+    ['closing', 'Closing risks', 'Confirm the closing plan, contact the buyer and escalate blockers today.', 'var(--cx-bad, #B84A42)'],
+    ['quiet', 'Unreached buyers', 'Call at a different time. If unanswered, leave a voicemail and send a text; retry daily.', '#C98A14'],
+    ['behind', 'Overdue team work', 'Clear overdue calls first and arrange coverage if needed.', '#7A5AC8'],
+    ['leads', 'Stalled leads and agent updates', 'Contact the buyer or agent, record the outcome and schedule the next step.', '#1E83A8']
   ];
   function warningsHtml(w, limit) {
     if (!w.ready) return '<div class="cx-empty">Early warnings need the current pipeline report. Check Tools and reporting.</div>';
-    limit = limit || 5;
+    limit = limit || 3;
     var total = WARN_GROUPS.reduce(function (n, g) { return n + w[g[0]].length; }, 0);
     var head = '<div class="cx-card" style="border-left:5px solid ' + (w.closing.length ? 'var(--cx-bad, #B84A42)' : total ? '#C98A14' : '#2E8B57') + '">' +
       '<div class="cx-kicker">Early warnings · ' + esc(fmtDate(today())) + '</div><h3 style="margin:4px 0 6px">' +
-      (!total ? 'Nothing at risk right now' : total + ' item' + (total === 1 ? '' : 's') + ' could slip if nobody acts') + '</h3>' +
+      (!total ? 'No risks flagged in available data' : total + ' flagged item' + (total === 1 ? '' : 's') + ' to review') + '</h3>' +
       '<div class="cx-row" style="gap:8px;flex-wrap:wrap">' + WARN_GROUPS.map(function (g) {
         var n = w[g[0]].length;
-        return '<button type="button" class="cx-btn sm" data-warn-jump="' + g[0] + '" style="border-color:' + (n ? g[3] : '#cfdbe3') + ';color:' + (n ? g[3] : '#6d8190') + '"><b>' + n + '</b>&nbsp;' + esc(g[1]) + '</button>';
+        return '<button type="button" class="cx-btn sm" data-warn-jump="' + g[0] + '"' + (n ? '' : ' disabled') + ' style="border-color:' + (n ? g[3] : '#cfdbe3') + ';color:' + (n ? g[3] : '#6d8190') + '"><b>' + n + '</b>&nbsp;' + esc(g[1]) + '</button>';
       }).join('') + '</div>' +
       (S.staleLeads && !S.staleLeads.ok ? '<p class="cx-note" style="margin-top:8px">Velocify leads could not be read, so stale leads are not shown.</p>' : !S.staleLeads ? '<p class="cx-note" style="margin-top:8px">Checking Velocify for stale leads…</p>' : '') +
       '<p class="cx-note" style="margin-top:8px">Each item has a ready-to-send note. Click <b>Copy note</b> and paste it to the LP in Teams.</p></div>';
@@ -1480,9 +1480,9 @@
           '<span class="i-meta">' + esc(it.why) + '</span>' +
           '<span class="i-right" style="gap:6px">' + open + '<button type="button" class="cx-btn sm accent" data-warn-copy="' + id + '">Copy note</button></span></div>';
       }).join('');
-      return '<section class="cx-card" id="warn-' + g[0] + '" style="border-top:4px solid ' + g[3] + '"><div class="cx-head"><div><h3>' + esc(g[1]) + ' · ' + items.length + '</h3><div class="cx-sub">' + esc(g[2]) + '</div></div></div>' +
+      return '<details class="cx-supporting" id="warn-' + g[0] + '"' + (g[0] === 'closing' ? ' open' : '') + '><summary>' + esc(g[1]) + ' · ' + items.length + '</summary><p class="cx-note">' + esc(g[2]) + '</p>' +
         '<div class="cx-list" style="margin-top:10px">' + rows + '</div>' +
-        (items.length > limit ? '<button type="button" class="cx-link" data-warn-more="' + g[0] + '" style="margin-top:8px">Show all ' + items.length + '</button>' : '') + '</section>';
+        (items.length > limit ? '<button type="button" class="cx-link" data-warn-more="' + g[0] + '" style="margin-top:8px">Show all ' + items.length + '</button>' : '') + '</details>';
     }).join('');
     return head + groups;
   }
@@ -1499,7 +1499,7 @@
       b.addEventListener('click', function () { $all('[data-warn-row="' + b.dataset.warnMore + '"]', host).forEach(function (r) { r.style.display = ''; }); b.remove(); });
     });
     $all('[data-warn-jump]', host).forEach(function (b) {
-      b.addEventListener('click', function () { var s = $('#warn-' + b.dataset.warnJump, host); if (s && s.scrollIntoView) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+      b.addEventListener('click', function () { var s = $('#warn-' + b.dataset.warnJump, host); if (s && s.scrollIntoView) { s.open = true; s.scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
     });
   }
 
@@ -1535,15 +1535,15 @@
       bindAccess(host);
       return;
     }
-    var tabs = [['overview', 'Early warnings'], ['tuesday', 'Tuesday worklist'], ['coaching', 'LP coaching & leads']];
+    var tabs = [['overview', 'Needs attention'], ['tuesday', 'Tuesday updates'], ['coaching', 'Coaching']];
     var more = [['records', 'Call records'], ['data', 'Weekly imports'], ['scorecards', 'Scorecards'], ['production', 'Production metrics'], ['unassigned', 'Assign loans'], ['funding', 'Funding review'], ['coverage', 'Coverage'], ['corrections', 'Corrective actions']];
     var p = S.cmdPeriod;
     var toolsOpen = !!($('[data-command-tools]', host) || {}).open || more.some(function (tool) { return tool[0] === S.cmdTab; });
     var numbersOpen = !!($('[data-command-breakdown]', host) || {}).open;
-    host.innerHTML = '<div class="cx-stack"><div><h2 style="margin:0">Production Command</h2><div class="cx-sub">Catch problems before they turn into fallout. Start with Early warnings every morning.</div></div>' +
+    host.innerHTML = '<div class="cx-stack"><div><h2 style="margin:0">Production</h2><div class="cx-sub">Start with the priorities below. Open the worklist, take action and log the outcome.</div></div>' +
       (S.error ? '<div class="cx-err">' + esc(S.error) + '</div>' : '') +
       '<div class="cx-tabs" role="tablist">' + tabs.map(function (t) { return '<button type="button" role="tab" class="cx-tab' + (S.cmdTab === t[0] ? ' on' : '') + '" data-tab="' + t[0] + '">' + esc(t[1]) + '</button>'; }).join('') + '</div>' +
-      '<details class="cx-supporting" data-command-tools' + (toolsOpen ? ' open' : '') + '><summary>Tools and reporting</summary>' +
+      '<details class="cx-supporting" data-command-tools' + (toolsOpen ? ' open' : '') + '><summary>Reports &amp; tools</summary>' +
       '<div class="cx-row"><select data-cx="manager-tool" aria-label="Manager tool">' + opts(more, S.cmdTab, 'Choose a tool') + '</select>' +
       '<select data-cx="period" aria-label="Period" style="width:auto">' + opts(Object.keys(PERIODS).map(function (k) { return [k, PERIODS[k]]; }), p) + '</select>' +
       '<button type="button" class="cx-btn" data-cx="export">Export to Excel</button><button type="button" class="cx-btn" data-execution-plan>Growth &amp; Execution Plan</button></div>' +
@@ -1672,8 +1672,8 @@
       }).join('') + '</tbody></table></div>' +
       '<p class="cx-note" style="margin-top:8px">Calls due in the period. An attempted call is never counted as completed. Historical calls without evidence sit in Needs Review and are excluded.</p></div>';
     return '<div class="cx-stack">' + (S.error || !hasImport('pipeline') || !hasImport('funded_units') ? '<p class="cx-note">Some reports are missing or stale. Check Tools and reporting.</p>' : '') +
-      warningsHtml(earlyWarnings()) +
-      '<details class="cx-supporting" data-command-breakdown><summary>Team numbers and coaching flags</summary><div class="cx-tiles">' + tiles + '</div>' +
+      '<div class="cx-card"><h3>Today’s priorities</h3><div class="cx-tiles" style="margin-top:10px">' + (hasImport('pipeline') && !S.error ? tileHtml('rec:' + reg('today-open', 'Outstanding work today', team.remaining), 'Still to do', String(team.remaining.length), 'Open today’s work') + tileHtml('rec:' + reg('today-late', 'Overdue work', overdueAll), 'Overdue', String(overdueAll.length), 'Clear oldest first') + tileHtml('rec:' + reg('today-ccr', 'Missing CCR requests', tue.missing), 'Missing CCR asks', String(tue.missing.length), PERIODS[period]) : '<p class="cx-note">Current pipeline data unavailable. Open Reports &amp; tools to refresh.</p>') + '</div></div>' + warningsHtml(earlyWarnings()) +
+      '<details class="cx-supporting" data-command-breakdown><summary>Detailed team results &amp; coaching</summary><div class="cx-tiles">' + tiles + '</div>' +
       daily + tueTbl + pcTbl + coachingCard(rows) + '</details></div>';
   }
   function coachingCard(rows) {
@@ -2143,7 +2143,7 @@
     return { status: status, html: '<section class="cx-card" style="border-left:6px solid ' + colors[status] + '">' +
       '<div class="cx-kicker">Are we on track?</div><div class="cx-row" style="align-items:center;gap:10px;margin:6px 0"><span class="cx-chip" style="background:' + colors[status] + ';color:#fff;font-weight:800">' + badge + '</span><h3 style="margin:0">' + esc(headline) + '</h3></div>' +
       '<p style="margin:4px 0 12px">' + esc(detail) + '</p>' +
-      '<h4 style="margin:10px 0 6px">Top risks this week</h4>' +
+      '<h4 style="margin:10px 0 6px">Top 3 actions this week</h4>' +
       (top.length ? '<ol class="cx-list" style="padding-left:0;list-style:none;margin:0">' + top.map(function (r, i) {
         return '<li class="cx-item" style="cursor:default;align-items:center"><span class="i-name">' + (i + 1) + '. ' + esc(r.text) + '</span><span class="i-meta">Owner: <b>' + esc(r.owner) + '</b></span><span class="i-right"><button type="button" class="cx-btn sm" data-plan-risk="' + i + '">' + esc(r.label) + '</button></span></li>';
       }).join('') + '</ol>' : '<div class="cx-empty">No major risks flagged from current data.</div>') +
@@ -2226,13 +2226,13 @@
       .sort(function (a, b) { return (b[2] - b[1]) - (a[2] - a[1]); })[0];
     var verdict = planVerdict({ per: per, range: range, t0: t0, fp: fp, fundTarget: fundTarget, funded: funded, gap: gap, od: od, un: un, sc: sc, signed: signed, curQ: curQ });
     var weeklyFocus = verdict.html;
-    host.innerHTML = '<div class="cx-stack"><div class="cx-head"><div><div class="cx-kicker">Leadership</div><h2>Growth &amp; Execution Plan</h2><div class="cx-sub">' + esc(periodLabel) + ' · Targets from the final CORE Team 2027 Business Plan</div></div>' +
+    host.innerHTML = '<div class="cx-stack"><div class="cx-head"><div><div class="cx-kicker">Leadership</div><h2>Growth Plan</h2><div class="cx-sub">' + esc(periodLabel) + ' · Targets from the final CORE Team 2027 Business Plan</div></div>' +
       '<div class="cx-tabs">' + [['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']].map(function (p) { return '<button type="button" class="cx-tab' + (per === p[0] ? ' on' : '') + '" data-per="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div></div>' +
       (S.tier ? syncLine() : '') +
       weeklyFocus +
       '<details class="cx-supporting" data-plan-forecast' + (forecastOpen ? ' open' : '') + '><summary>Funding forecast</summary>' +
       fundingForecast(range, t0, funded ? funded.filter(function (loan) { return loan.closed_date <= t0; }).length : null, fundTarget) + '</details>' +
-      '<details class="cx-supporting" data-plan-details' + (planDetailsOpen ? ' open' : '') + '><summary>Goals, worklists, and reporting</summary>' + executionThisWeek(t0) +
+      '<details class="cx-supporting" data-plan-details' + (planDetailsOpen ? ' open' : '') + '><summary>Goals, referrals &amp; detailed results</summary>' + executionThisWeek(t0) +
       (baseline ? '<p class="cx-note">Velocify · last 30 days · ' + baseline.relationship.length + ' relationship leads · ' +
         baseline.advertising.length + ' recorded advertising leads · ' + baseline.unclassified.length + ' need source review</p>' : '') +
       (t0 < y + '-01-01' ? '<p class="cx-note">2027 target reporting starts January 1.</p>' : '') +
