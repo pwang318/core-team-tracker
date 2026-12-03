@@ -5799,18 +5799,30 @@ function renderCoMktList(){
   el.innerHTML=html2;
 }
 
-function toggleCoMarketing(btn){
-  var name=btn.getAttribute("data-name"),active=btn.getAttribute("data-active")==="true";
-  if(coMarketingIsBilled(name)){alert("This agent is part of an active billing partnership. Update their roster under Co-Marketing Relationships instead.");return;}
-  var newVal=!active;
-  coMarketingAgents[coMarketingKey(name)]=newVal;
-  if(!contactCache[name])contactCache[name]={agent_name:name};
-  contactCache[name].co_marketing=newVal;
-  sbFetch("GET","agent_profiles?agent_name=eq."+encodeURIComponent(name)+"&limit=1").then(function(res){
-    var method=(res&&res.length)?"PATCH":"POST";
-    var path=method==="PATCH"?"agent_profiles?agent_name=eq."+encodeURIComponent(name):"agent_profiles";
-    return sbFetch(method,path,{agent_name:name,co_marketing:newVal});
-  }).then(function(){renderCoMktList();}).catch(function(){});
+var ctCoMarketingPending=new Set();
+async function ctSaveCoMarketing(name,newVal){
+  var key=coMarketingKey(name);
+  if(coMarketingIsBilled(name))throw Error("Active billing partnership: edit in Co-Marketing Relationships.");
+  if(ctCoMarketingPending.has(key))throw Error("A save is already in progress.");
+  ctCoMarketingPending.add(key);
+  try{
+    var path="agent_profiles?agent_name=eq."+encodeURIComponent(name);
+    var rows=await sbFetch("GET",path+"&select=agent_name,co_marketing&limit=2");
+    if(!Array.isArray(rows)||rows.length!==1)throw Error("Select an existing, unique agent profile before changing co-marketing.");
+    await sbFetch("PATCH",path,{co_marketing:newVal});
+    var verified=await sbFetch("GET",path+"&select=agent_name,co_marketing&limit=2");
+    if(!Array.isArray(verified)||verified.length!==1||verified[0].co_marketing!==newVal)throw Error("Database save could not be verified.");
+    coMarketingAgents[key]=newVal;
+    if(!contactCache[name])contactCache[name]={agent_name:name};
+    contactCache[name].co_marketing=newVal;
+  }finally{ctCoMarketingPending.delete(key);}
+}
+async function toggleCoMarketing(btn){
+  var name=btn.getAttribute("data-name"),newVal=btn.getAttribute("data-active")!=="true";
+  btn.disabled=true;
+  try{await ctSaveCoMarketing(name,newVal);renderCoMktList();showToast("Co-marketing status saved","success");}
+  catch(e){showToast(e.message||"Save failed — try again","error");}
+  finally{btn.disabled=false;}
 }
 
 function loadVelocifyLeads(){
@@ -8438,23 +8450,10 @@ function renderFaceTime(){
   });
 }
 
-function ftToggleCoMarketing(name,isActive){
-  if(coMarketingIsBilled(name)){showToast("Active billing partnership: edit in Co-Marketing Relationships","error");return;}
-  var newVal=!isActive;
-  coMarketingAgents[coMarketingKey(name)]=newVal;
-  sbFetch("GET","agent_profiles?agent_name=eq."+encodeURIComponent(name)+"&limit=1").then(function(res){
-    var method=(res&&res.length)?"PATCH":"POST";
-    var path=method==="PATCH"?"agent_profiles?agent_name=eq."+encodeURIComponent(name):"agent_profiles";
-    return sbFetch(method,path,{agent_name:name,co_marketing:newVal});
-  }).then(function(){
-    renderFaceTime();
-    showToast((newVal?"Marked":"Unmarked")+" "+name+" as co-marketing","success");
-  }).catch(function(){
-    coMarketingAgents[coMarketingKey(name)]=isActive; // revert on failure
-    showToast("Save failed — try again","error");
-  });
+async function ftToggleCoMarketing(name,isActive){
+  try{await ctSaveCoMarketing(name,!isActive);renderFaceTime();showToast("Co-marketing status saved","success");}
+  catch(e){showToast(e.message||"Save failed — try again","error");}
 }
-
 
 function today2(){
   var d=new Date();
@@ -8735,11 +8734,11 @@ function renderDirectorView(){
   });
   bulkHtml+='</tbody></table></details>';
 
-  var html='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:12px;margin-bottom:16px">';
+  var html='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px;margin-bottom:16px">';
   var summaryRows=[];
 
   coMktPartners.forEach(function(p,idx){
-    var roster=p.agent_roster||[];
+    var roster=Array.isArray(p.agent_roster)&&p.agent_roster.length?p.agent_roster:[{name:p.partner_name}];
     var lc=coMktLeadsForRoster(roster);
     var combinedYourSpend=(parseFloat(p.your_spend)||0)+(p.platform==="both"?(parseFloat(p.your_spend_zillow)||0):0);
     var pace=coMktPaceMetrics(combinedYourSpend,lc.total);
