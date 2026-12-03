@@ -14331,7 +14331,7 @@ function fundedLocal(){try{return JSON.parse(localStorage.getItem('ct_funded_uni
 // Funded totals come from the weekly Funded Units import (Production Command → Weekly imports).
 // The retired older funded upload is only used until that import has data.
 function fundedCore(){try{const S=window.CoreApp&&window.CoreApp.state;if(!S||!S.loadedAt||!(S.imports||[]).some(r=>r.kind==='funded_units'))return null;const rows=Object.values(S.loans||{}).filter(l=>l.funding_verified&&l.closed_date).map(l=>({closed:String(l.closed_date).slice(0,10),buyer:l.borrower_name||'Buyer name not recorded',type:l.loan_type||'—'}));if(!rows.length)return null;const months={};rows.forEach(x=>{const m=x.closed.slice(0,7);months[m]=(months[m]||0)+1});const imp=S.imports.find(r=>r.kind==='funded_units');return{total:rows.length,asOf:rows.map(x=>x.closed).sort().pop(),rows,months,source:'Encompass Funded Units · weekly import',batch:'core-'+String(imp&&imp.imported_at||'')}}catch(e){return null}}
-async function fundedData(force){if(window.CoreApp?.loadAll && (force||!window.CoreApp.state?.loadedAt))await window.CoreApp.loadAll();const core=fundedCore();return core||null}
+async function fundedData(force){if(window.CoreApp?.reload && (force||!window.CoreApp.state?.loadedAt))await window.CoreApp.reload();const core=fundedCore();return window.CoreApp?.state?.error?null:core||null}
 window.ctV56GetFundedSnapshot=fundedData;
 
 function total(d,k){return Object.keys(d||{}).reduce((n,x)=>n+((x===k||x.startsWith(k+'_'))?(Number(d[x])||0):0),0)}
