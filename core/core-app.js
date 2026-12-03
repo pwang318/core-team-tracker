@@ -1818,16 +1818,9 @@
     }).join('') : '<div class="cx-empty">No corrective actions assigned.</div>') + '</div></div>';
   }
   function dataBody() {
-    var cutoff = L.addDays(today(), -59);
-    var recentImports = S.imports.filter(function (report) { return L.isoOfInstant(report.imported_at) >= cutoff; });
-    return '<div class="cx-stack">' +
-      (isManager() ? '<div class="cx-split"><div class="cx-card"><h3>Weekly pipeline report</h3><p class="cx-note">Encompass Tuesday Updates report with the "Loan Partner 2" column. Creates the week\'s Tuesday Updates, new contract calls and pre-closing reviews. Re-importing the same file creates nothing new.</p><label class="cx-f">Report date</label><input type="date" data-imp-date value="' + today() + '"><label class="cx-f">File</label><input type="file" accept=".xlsx,.xls" data-imp="pipeline"><div data-preview="pipeline" style="margin-top:10px">' + importMsg('pipeline') + '</div></div>' +
-        '<div class="cx-card"><h3>Funded Units report</h3><p class="cx-note">Uses the Funding milestone, actual Closed Date, and Encompass LP2. Pre-launch loans get 30- or 60-day calls still due at launch. Loans closed from launch onward get all three calls.</p><label class="cx-f">File</label><input type="file" accept=".xlsx,.xls" data-imp="funded"><div data-preview="funded" style="margin-top:10px">' + importMsg('funded') + '</div></div></div>' : '<p class="cx-note">Mack can enable uploads from Production Manager.</p>') +
-      '<div class="cx-card"><h3>Import history · last 60 days</h3><div class="cx-scroll" style="margin-top:12px"><table class="cx-t"><thead><tr><th>When</th><th>Report</th><th>File</th><th class="cx-num">Rows</th><th class="cx-num">Unique</th><th class="cx-num">Duplicates</th><th class="cx-num">New loans</th><th class="cx-num">Calls created</th><th>Sent to review</th><th>By</th></tr></thead><tbody>' +
-      (recentImports.length ? recentImports.map(function (r) {
-        var counts = {}; (r.exceptions || []).forEach(function (e) { counts[e.type] = (counts[e.type] || 0) + (e.count || 1); });
-        return '<tr><td>' + esc(fmtTime(r.imported_at)) + '</td><td>' + esc(r.kind === 'pipeline' ? 'Pipeline' : 'Funded Units') + '</td><td>' + esc(r.file_name || '') + '</td><td class="cx-num">' + r.source_rows + '</td><td class="cx-num">' + r.accepted_rows + '</td><td class="cx-num">' + r.duplicate_rows + '</td><td class="cx-num">' + r.loans_inserted + '</td><td class="cx-num">' + r.tasks_created + '</td><td>' + esc(Object.keys(counts).map(function (k) { return k.replace(/_/g, ' ') + ' ' + counts[k]; }).join(', ') || 'None') + '</td><td>' + esc(r.imported_by || '') + '</td></tr>';
-      }).join('') : '<tr><td colspan="10" class="cx-muted">No imports in the last 60 days.</td></tr>') + '</tbody></table></div></div></div>';
+    return '<div class="cx-stack"><div class="cx-split"><div class="cx-card"><h3>Weekly pipeline report</h3><p class="cx-note">Upload the Encompass pipeline report to create weekly call lists.</p><label class="cx-f">Report date</label><input type="date" data-imp-date value="' + today() + '"><label class="cx-f">File</label><input type="file" accept=".xlsx,.xls" data-imp="pipeline"><div data-preview="pipeline" style="margin-top:10px">' + importMsg('pipeline') + '</div></div>' +
+        '<div class="cx-card"><h3>Funded Units report</h3><p class="cx-note">Upload verified fundings to update production and 30/60/90-day calls.</p><label class="cx-f">File</label><input type="file" accept=".xlsx,.xls" data-imp="funded"><div data-preview="funded" style="margin-top:10px">' + importMsg('funded') + '</div></div></div>' +
+        (!isManager() ? '<p class="cx-note">You can preview a report now. Manager or Director access is required only when saving the upload.</p>' : '') + '</div>';
   }
   var importMsgs = {};
   function importMsg(kind) { return importMsgs[kind] ? '<div class="cx-card" style="padding:12px"><div data-import-result>' + importMsgs[kind] + '</div></div>' : ''; }
@@ -1925,6 +1918,30 @@
       s.onload = function () { res(window.XLSX); }; s.onerror = function () { rej(new Error('The Excel library could not load.')); }; document.head.appendChild(s);
     });
   }
+  function ensureImportAccess() {
+    var key = activeKey();
+    function validate(k) {
+      return rpc('core_api_session', { p_key: k }).then(function (r) {
+        if (!r || ['manager','admin'].indexOf(r.tier) < 0) throw new Error('Manager or Director access is required.');
+        setMgrKey(k); S.tier = r.tier; return k;
+      });
+    }
+    return validate(key).catch(function () {
+      var code = window.prompt('Manager or Director passcode to save this report');
+      if (!code || !code.trim()) throw new Error('Upload canceled. No changes made.');
+      return validate(code.trim());
+    });
+  }
+  function mountFundedHub() {
+    var hub = document.getElementById('ctWeeklyOpsHub');
+    if (!hub || hub.querySelector('[data-core-funded-hub]')) return;
+    var card = Array.from(hub.querySelectorAll('.ct-v56-hubcard')).find(function (el) { return /Pipeline and Funded Units reports/i.test(el.textContent); });
+    if (!card) return;
+    card.innerHTML = '<div class="ct-v56-kicker">ENCOMPASS</div><h3>Funded Units</h3><p>Update funded totals and 30/60/90-day calls.</p><div data-core-funded-hub><input type="file" aria-label="Choose Funded Units report" accept=".xlsx,.xls" data-imp="funded"><div data-preview="funded" role="status" style="margin-top:8px"></div></div><button class="ct-v56-btn" type="button" data-pipeline-open style="margin-top:10px">Upload pipeline report</button>';
+    var host = card.querySelector('[data-core-funded-hub]');
+    host.querySelector('input').addEventListener('change', function () { previewImport(this, host); });
+    card.querySelector('[data-pipeline-open]').onclick = function () { S.cmdTab = 'data'; openView('core-command'); };
+  }
   function previewImport(inp, host) {
     var kind = inp.getAttribute('data-imp'), box = $('[data-preview="' + kind + '"]', host), file = inp.files && inp.files[0];
     if (!file) return;
@@ -1947,13 +1964,17 @@
         $('[data-run-import]', box).addEventListener('click', function (e) {
           var btn = e.target; btn.disabled = true; btn.textContent = 'Importing…';
           var rows = best.parsed.rows.map(function (r) { var o = Object.assign({}, r); delete o.lp_short; return o; });
-          var call = kind === 'pipeline' ? apiAct('core_import_pipeline', { p_rows: rows, p_file: file.name + ' [' + best.sheet + ']', p_plan_date: ($('[data-imp-date]', host) || {}).value || today() })
-            : apiAct('core_import_funded', { p_rows: rows, p_file: file.name + ' [' + best.sheet + ']' });
+          var planDate = ($('[data-imp-date]', host) || {}).value || today();
+          var call = ensureImportAccess().then(function () {
+            return kind === 'pipeline' ? apiAct('core_import_pipeline', { p_rows: rows, p_file: file.name + ' [' + best.sheet + ']', p_plan_date: planDate })
+              : apiAct('core_import_funded', { p_rows: rows, p_file: file.name + ' [' + best.sheet + ']' });
+          });
           importMsgs[kind] = null;
           call.then(function (r) {
             importMsgs[kind] = '<div class="cx-ok" style="margin-top:8px">✓ ' + esc(file.name) + ' imported: ' + r.accepted + ' loans (' + r.loans_inserted + ' new, ' + r.loans_updated + ' updated), ' + r.tasks_created + ' tasks created' + (r.tasks_rescheduled ? ', ' + r.tasks_rescheduled + ' rescheduled' : '') + ', ' + r.duplicates + ' duplicate rows ignored, ' + (r.exceptions || []).length + ' sent to review.</div>';
+            box.innerHTML = importMsgs[kind];
             return loadAll();
-          }).catch(function (err) { importMsgs[kind] = '<div class="cx-err" style="margin-top:8px">Import failed; nothing was changed. ' + esc(friendlyServerError(err)) + '</div>'; renderAll(); });
+          }).catch(function (err) { importMsgs[kind] = '<div class="cx-err" style="margin-top:8px">Upload not confirmed. ' + esc(friendlyServerError(err)) + '</div>'; var result = $('[data-import-result]', box); if (result) result.innerHTML = importMsgs[kind]; btn.disabled = false; btn.textContent = 'Retry upload'; });
         });
       };
       draw();
@@ -2301,6 +2322,10 @@
   // ================================================================ boot
   function boot() {
     try { injectShell(); } catch (e) { console.error('CORE module shell', e); }
+    mountFundedHub();
+    var hubObserver = new MutationObserver(function () { mountFundedHub(); });
+    var hubView = document.getElementById('view-data-hub');
+    if (hubView) hubObserver.observe(hubView, { childList: true, subtree: true });
     var view = new URLSearchParams(location.search).get('view');
     if (view === 'tuesday') openTuesdayWorklist();
     if (view === 'snapshot' && typeof window.lpv2Route === 'function') {
