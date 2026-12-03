@@ -1554,7 +1554,7 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
 <div class="ct-page-wrap">
 <input accept=".xlsx,.xls" id="fileInput" onchange="handleUpload(this)" style="display:none" type="file"/><div id="upload-result" style="margin:0 0 10px;font-size:12px"></div><div class="ct-page-head"><div><div class="ct-eyebrow">WEEKLY DATA</div><h1>Weekly Data Hub</h1><div class="ct-page-sub">Upload the weekly reports here: Encompass (pipeline and funded loans) and Power BI (agent roster).</div></div></div>
 <div class="ct-data-grid">
-<section class="ct-card ct-data-source"><div class="ct-kicker">AGENT HEALTH</div><h2>Power BI Agent Portfolio</h2><p>Upload the current Power BI export to refresh active prequals, active pipeline, recent production and the relationship-health view.</p><div class="ct-data-actions"><button class="ct-primary-btn" onclick="loadXLSX()" type="button">Upload Power BI</button><button class="ct-link-btn" onclick="lpv3OpenAgentHealth()" type="button">Open Agent Health / Roster</button></div><div class="ct-data-note" id="lpv3-pb-status">Not uploaded in this session yet. The last saved upload is shown below.</div><div class="ct-data-note" id="lp-pb-reconciliation" style="margin-top:7px" role="status">Checking latest import totals…</div><div class="ct-data-note" id="lp-velocify-dup-audit" style="margin-top:7px" role="status">Checking Velocify duplicate lead keys…</div></section>
+<section class="ct-card ct-data-source"><div class="ct-kicker">AGENT HEALTH</div><h2>Power BI Agent Portfolio</h2><p>Upload the current Power BI export to refresh active prequals, active pipeline, recent production and the relationship-health view.</p><div class="ct-data-actions"><button class="ct-primary-btn" onclick="loadXLSX()" type="button">Upload Power BI</button><button class="ct-link-btn" onclick="lpv3OpenAgentHealth()" type="button">Open Agent Health / Roster</button></div><div class="ct-data-note" id="lpv3-pb-status"></div><div class="ct-data-note" id="lp-pb-reconciliation" style="margin-top:7px" role="status">Checking latest import totals…</div><div class="ct-data-note" id="lp-velocify-dup-audit" style="margin-top:7px" role="status">Checking Velocify duplicate lead keys…</div></section>
 </div>
 <section class="ct-card"><div class="ct-section-head"><div><div class="ct-kicker">WHAT EACH FILE CONTROLS</div><h2>Keep the sources clean</h2></div></div><div class="ct-source-map"><div><b>Encompass</b><span>Active contracts, buyer/listing agent contacts, LP assignment, milestone, closing date.</span></div><div><b>Power BI + lead activity</b><span>Active prequals, active pipeline, production, last lead, latest file/contract/close and agent health.</span></div></div></section>
 </div>
@@ -10096,41 +10096,16 @@ async function lpSyncAgentProfilesFromUpload(rows){
   // header/NAN rows. This was the source of the false "missing agents" failure after a successful
   // local Power BI load.
   var payloadByKey=new Map();
-  toUpdate.concat(toInsert).forEach(function(p){
-    var k=powerBiAgentKey(p&&p.agent_name);
-    if(k)payloadByKey.set(k,p);
-  });
-  var expectedKeys=[];
-  rows.forEach(function(r){
-    var raw=String(r&&r["Agent"]||"").trim();
-    if(!raw||raw.toUpperCase()==="AGENT"||raw.toUpperCase()==="NAN")return;
-    var rawKey=powerBiAgentKey(raw);
-    var canonical=existingByKey[rawKey]||raw.replace(/\s+/g," ").split(" ").map(function(w){return w?w.charAt(0).toUpperCase()+w.slice(1).toLowerCase():"";}).join(" ");
-    var k=powerBiAgentKey(canonical);
-    if(k&&expectedKeys.indexOf(k)<0)expectedKeys.push(k);
-  });
-
+  toUpdate.concat(toInsert).forEach(function(p){var k=powerBiAgentKey(p.agent_name);if(k)payloadByKey.set(k,p);});
+  var expectedKeys=Array.from(payloadByKey.keys());
   async function verifyCurrentProfilePopulation(){
-    var check=await sbFetch("GET","agent_profiles?select=agent_name,powerbi_level,powerbi_last_seen_at,closes_past_year,total_leads_past_year&limit=5000");
-    var byKey=new Map();
-    (check||[]).forEach(function(p){
-      var k=powerBiAgentKey(p&&p.agent_name);
-      if(!k)return;
-      var prior=byKey.get(k);
-      // If legacy duplicates exist, keep the row with the newest Power BI stamp.
-      if(!prior||(Date.parse(p&&p.powerbi_last_seen_at||"")||0)>(Date.parse(prior&&prior.powerbi_last_seen_at||"")||0))byKey.set(k,p);
-    });
-    var missing=[];
-    expectedKeys.forEach(function(k){
+    var check=await sbFetch("GET","agent_profiles?select=agent_name,powerbi_level,powerbi_last_seen_at,closes_past_year,total_leads_past_year&powerbi_last_seen_at=eq."+encodeURIComponent(powerBiImportStamp)+"&limit=1000");
+    var byKey=new Map((check||[]).map(function(p){return [powerBiAgentKey(p.agent_name),p];}));
+    return expectedKeys.flatMap(function(k){
       var expected=payloadByKey.get(k),p=byKey.get(k);
-      if(!expected){missing.push({key:k,name:k,reason:"no prepared payload"});return;}
-      var gotMs=Date.parse(p&&p.powerbi_last_seen_at||"")||0;
-      var expectedMs=Date.parse(powerBiImportStamp)||0;
-      var stale=!p||Math.abs(gotMs-expectedMs)>5000;
-      var productionMismatch=!!p&&(Number(p.closes_past_year||0)!==Number(expected.closes_past_year||0)||Number(p.total_leads_past_year||0)!==Number(expected.total_leads_past_year||0));
-      if(stale||productionMismatch)missing.push({key:k,name:(expected&&expected.agent_name)||k,reason:stale?"missing/stale stamp":"production values did not match"});
+      if(!p||Number(p.closes_past_year||0)!==Number(expected.closes_past_year||0)||Number(p.total_leads_past_year||0)!==Number(expected.total_leads_past_year||0)||String(p.powerbi_level||"")!==String(expected.powerbi_level||""))return [{key:k,name:expected.agent_name,reason:!p?"missing current upload stamp":"production values or level did not match"}];
+      return [];
     });
-    return missing;
   }
 
   var missingRows=await verifyCurrentProfilePopulation();
@@ -12739,7 +12714,7 @@ window.lpv3OpenSnapshotDrill=async function(metric){const modal=document.getElem
 // Scorecard page: make team totals use the approved weekly goals and correct role scope.
 window.lpscRenderTeamTotals=function(){const body=document.getElementById('lpsc-team-body');if(!body)return;if(!lpscTeamCache){body.innerHTML='<div style="padding:20px;text-align:center;color:#888">Loading team totals…</div>';return}const period=lpscTeamCurrentPeriod||'daily',now=new Date(),todayWk=typeof lpscAmWeekKeyOf==='function'?lpscAmWeekKeyOf(localDateStr(now)):weekKey(),monthStart=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-01',day=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][now.getDay()];let rows=lpscTeamCache||[];if(period==='daily')rows=rows.filter(r=>r.week_key===todayWk);else if(period==='mtd')rows=rows.filter(r=>r.week_key>=monthStart);const by={};rows.forEach(r=>{if(!by[r.person])by[r.person]=[];by[r.person].push(r.data||{})});function val(lp,key){return (by[lp]||[]).reduce((s,d)=>s+(period==='daily'?(Number(d[key+'_'+day]||0)||0):total(d,key)),0)}function teamVal(m){return (m.scope==='LP2'?CT_LP2:CT_LPS).reduce((s,lp)=>s+val(lp,m.key),0)}const periodFactor=period==='daily'?1/5:period==='mtd'?4.3:52;body.innerHTML='<div class="ct-accuracy-banner"><b>Team goal vs. logged:</b> daily/MTD/YTD views scale from the weekly team standard; raw entries remain visible by LP below.</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px">'+METRICS.map(m=>{const g=Math.round(TEAM_GOALS[m.key]*periodFactor),v=teamVal(m),p=g?Math.min(100,Math.round(v/g*100)):0;return '<div style="background:#fff;border:1px solid var(--border);border-radius:9px;padding:12px"><div style="font-size:20px;font-weight:800;color:#17324D">'+v+' <span style="font-size:12px;color:#83929B">/ '+g+'</span></div><div style="font-size:10px;font-weight:800;color:#526775;text-transform:uppercase;margin-top:3px">'+esc(m.label)+'</div><div style="height:4px;background:#EDF1F3;border-radius:9px;margin-top:7px"><div style="height:4px;width:'+p+'%;background:#1686A8;border-radius:9px"></div></div></div>'}).join('')+'</div>'};
 // Data Hub source-health block; no extra polling. Refreshes on entry and explicit uploads.
-function ensureFreshBlock(){let host=document.getElementById('ct-data-freshness');if(host)return host;const grid=document.querySelector('#view-data-hub .ct-data-grid');if(!grid)return null;host=document.createElement('section');host.id='ct-data-freshness';host.className='ct-card';host.style.marginBottom='14px';host.innerHTML='<div class="ct-section-head"><div><div class="ct-kicker">SOURCE HEALTH</div><h2>What is current — and what is only as fresh as your last upload</h2></div></div><div id="ct-data-freshness-body"><div class="ct-loading">Checking source dates…</div></div>';grid.parentNode.insertBefore(host,grid);return host}
+function ensureFreshBlock(){document.getElementById('ct-data-freshness')?.remove();return null}
 async function refreshDataFresh(){if(!ensureFreshBlock())return;await renderFreshness('ct-data-freshness-body')}
 const oldHub=window.lpv3OpenDataHub;if(typeof oldHub==='function'&&!oldHub.__ctFinal){const w=function(){const r=oldHub.apply(this,arguments);setTimeout(refreshDataFresh,40);return r};w.__ctFinal=true;window.lpv3OpenDataHub=w}
 // Refresh source health after successful manual uploads without introducing background timers.
@@ -14139,7 +14114,7 @@ function installHub(){
   let s=document.getElementById('ctWeeklyOpsHub');
   if(s){v63RefreshHubStatuses();return s;}
   s=document.createElement('section');s.id='ctWeeklyOpsHub';s.innerHTML='<div class="ct-v56-hubgrid">'+
-     '<div class="ct-v56-hubcard management"><div class="ct-v56-kicker">TUESDAY UPDATES · ONE UPLOAD</div><h3>Combined LP + RM workbook</h3><p>Upload the weekly workbook once. This reads every LP worksheet and the RM worksheet, creates the LP Tuesday tasks, and refreshes both call lists.</p><button class="ct-v56-btn" type="button" onclick="v62PickCombined()">Upload combined Tuesday workbook</button><input id="v62CombinedFile" type="file" accept=".xlsx,.xls" style="display:none"><div id="v62CombinedStatus" class="ct-v56-status" role="status">No combined workbook uploaded in this session.</div></div>'+
+     '<div class="ct-v56-hubcard management"><div class="ct-v56-kicker">TUESDAY UPDATES · ONE UPLOAD</div><h3>Combined LP + RM workbook</h3><p>Upload the weekly workbook once. This reads every LP worksheet and the RM worksheet, creates the LP Tuesday tasks, and refreshes both call lists.</p><button class="ct-v56-btn" type="button" onclick="v62PickCombined()">Upload combined Tuesday workbook</button><input id="v62CombinedFile" type="file" accept=".xlsx,.xls" style="display:none"><div id="v62CombinedStatus" class="ct-v56-status" role="status"></div></div>'+
     '<div class="ct-v56-hubcard"><div class="ct-v56-kicker">1 · ENCOMPASS</div><h3>Pipeline and Funded Units reports</h3><p>Upload the weekly Encompass pipeline report and the Funded Units report. These build every LP call list and the funded totals.</p><button class="ct-v56-btn" type="button" onclick="CoreApp.openImports()">Open weekly imports</button></div>'+
     '<div class="ct-v56-hubcard"><div class="ct-v56-kicker">2 · NEW-BUILD TRACKING</div><h3>LP Tuesday report (new builds)</h3><p>Upload the weekly LP Tuesday report. It marks which loans are new builds, which drives Builder follow-ups and the new-build check-ins.</p><button class="ct-v56-btn" type="button" onclick="v62PickLP()">Upload LP Tuesday report</button><input id="v62LPFile" type="file" accept=".xlsx,.xls" style="display:none"><div id="v62LPStatus" class="ct-v56-status">Checking this week\'s LP list…</div></div>'+
     '<div class="ct-v56-hubcard"><div class="ct-v56-kicker">3 · RM TUESDAY LIST</div><h3>RM listing-agent call list</h3><p>This file controls RM listing-agent Tuesday calls only. Re-uploading replaces only the RM plan for this week; LP work is untouched.</p><button class="ct-v56-btn" type="button" onclick="v62PickRM()">Upload RM Tuesday List</button><input id="v62RMFile" type="file" accept=".xlsx,.xls" style="display:none"><div id="v62RMStatus" class="ct-v56-status">Checking this week\'s RM list…</div></div>'+
@@ -15244,7 +15219,7 @@ async function ctV79PublishPowerBiReceipt(snapshot,profileResult){
   await sbFetch('POST','powerbi_import_log',body);
   const rows=await sbFetch('GET','powerbi_import_log?select=imported_at,source_app,rows_processed,errors&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1');
   const latest=rows&&rows[0],parsed=latest&&window.ctV83ParseSummary(latest.source_app,latest.imported_at),got=parsed&&parsed.levels||{};
-  if(!parsed||Number(got.A||0)!==counts.A||Number(got.B||0)!==counts.B||Number(got.C||0)!==counts.C)throw new Error('Shared Power BI receipt did not match the uploaded workbook');
+  if(!parsed||latest.source_app!==source||Number(got.A||0)!==counts.A||Number(got.B||0)!==counts.B||Number(got.C||0)!==counts.C)throw new Error('Shared Power BI receipt did not match the uploaded workbook');
   try{localStorage.setItem('ct_powerbi_sync_ping_v1',JSON.stringify({stamp:profileStamp,total:counts.total,A:counts.A,B:counts.B,C:counts.C}))}catch(e){}
   return{stamp:profileStamp,total:counts.total,verified:true};
 }
