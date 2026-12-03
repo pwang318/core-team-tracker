@@ -14331,7 +14331,7 @@ function fundedLocal(){try{return JSON.parse(localStorage.getItem('ct_funded_uni
 // Funded totals come from the weekly Funded Units import (Production Command → Weekly imports).
 // The retired older funded upload is only used until that import has data.
 function fundedCore(){try{const S=window.CoreApp&&window.CoreApp.state;if(!S||!S.loadedAt||!(S.imports||[]).some(r=>r.kind==='funded_units'))return null;const rows=Object.values(S.loans||{}).filter(l=>l.funding_verified&&l.closed_date).map(l=>({closed:String(l.closed_date).slice(0,10),buyer:l.borrower_name||'Buyer name not recorded',type:l.loan_type||'—'}));if(!rows.length)return null;const months={};rows.forEach(x=>{const m=x.closed.slice(0,7);months[m]=(months[m]||0)+1});const imp=S.imports.find(r=>r.kind==='funded_units');return{total:rows.length,asOf:rows.map(x=>x.closed).sort().pop(),rows,months,source:'Encompass Funded Units · weekly import',batch:'core-'+String(imp&&imp.imported_at||'')}}catch(e){return null}}
-async function fundedData(force){const core=fundedCore();if(core){window.__CT_V56_FUNDED=core;return core}if(!force&&window.__CT_V56_FUNDED)return window.__CT_V56_FUNDED;const server=await fundedServer(),local=fundedLocal();let best=server||local||null;if(server&&local){const st=String(server.asOf||''),lt=String(local.asOf||'');best=lt>st?local:server}return best}
+async function fundedData(force){if(window.CoreApp?.loadAll && (force||!window.CoreApp.state?.loadedAt))await window.CoreApp.loadAll();const core=fundedCore();return core||null}
 window.ctV56GetFundedSnapshot=fundedData;
 
 function total(d,k){return Object.keys(d||{}).reduce((n,x)=>n+((x===k||x.startsWith(k+'_'))?(Number(d[x])||0):0),0)}
@@ -14716,7 +14716,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 })();
 </script>
 <!-- Velocify ownership safety: source records are retained pending Velocify confirmation. Never silently remove a disputed application row or reassign its original LP. -->
-<script defer src="./ui/director-only-warnings.js?v=20261110"></script><script defer src="./core/core-logic.js?v=20261203-cleanup"></script><script defer src="./core/core-app.js?v=20261203-upload-fix"></script><style id="ct-three-section-mobile-cleanup">
+<script defer src="./ui/director-only-warnings.js?v=20261110"></script><script defer src="./core/core-logic.js?v=20261203-cleanup"></script><script defer src="./core/core-app.js?v=20261203-snapshot-fix"></script><style id="ct-three-section-mobile-cleanup">
 .who-bar .ct-nav-btn[data-route="portfolio"] .ct-nav-icon,.who-bar .ct-nav-btn[data-route="core-command"] .ct-nav-icon,.who-bar .ct-nav-btn[data-route="core-plan"] .ct-nav-icon{display:none!important}
 @media(max-width:900px){
 .who-bar{flex-wrap:wrap!important;overflow-x:visible!important;overflow-y:visible!important;white-space:normal!important;align-items:stretch!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important}
