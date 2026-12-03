@@ -1927,7 +1927,7 @@
   function mountFundedHub() {
     var hub = document.getElementById('ctWeeklyOpsHub');
     if (!hub || hub.querySelector('[data-core-funded-hub]')) return;
-    var card = Array.from(hub.querySelectorAll('.ct-v56-hubcard')).find(function (el) { return /Pipeline and Funded Units reports/i.test(el.textContent); });
+    var card = Array.from(hub.querySelectorAll('.ct-v56-hubcard')).find(function (el) { return /Pipeline and Funded Units reports|^Funded Units$/i.test((el.querySelector('h3') || {}).textContent || ''); });
     if (!card) return;
     card.innerHTML = '<div class="ct-v56-kicker">ENCOMPASS</div><h3>Funded Units</h3><p>Update funded totals and 30/60/90-day calls.</p><div data-core-funded-hub><input type="file" aria-label="Choose Funded Units report" accept=".xlsx,.xls" data-imp="funded"><div data-preview="funded" role="status" style="margin-top:8px"></div></div><button class="ct-v56-btn" type="button" data-pipeline-open style="margin-top:10px">Upload pipeline report</button>';
     var host = card.querySelector('[data-core-funded-hub]');
@@ -1936,7 +1936,8 @@
   }
   function previewImport(inp, host) {
     var kind = inp.getAttribute('data-imp'), box = $('[data-preview="' + kind + '"]', host), file = inp.files && inp.files[0];
-    if (!file) return;
+    if (!file || !box) return;
+    inp.value = '';
     box.innerHTML = '<div class="cx-note">Reading ' + esc(file.name) + '…</div>';
     loadXlsx().then(function (X) { return file.arrayBuffer().then(function (buf) { return X.read(buf, { type: 'array', cellDates: true }); }); }).then(function (wb) {
       var X = window.XLSX, sheets = wb.SheetNames, best = null;
