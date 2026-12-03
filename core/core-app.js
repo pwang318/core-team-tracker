@@ -1820,7 +1820,7 @@
   function dataBody() {
     return '<div class="cx-stack"><div class="cx-split"><div class="cx-card"><h3>Weekly pipeline report</h3><p class="cx-note">Upload the Encompass pipeline report to create weekly call lists.</p><label class="cx-f">Report date</label><input type="date" data-imp-date value="' + today() + '"><label class="cx-f">File</label><input type="file" accept=".xlsx,.xls" data-imp="pipeline"><div data-preview="pipeline" style="margin-top:10px">' + importMsg('pipeline') + '</div></div>' +
         '<div class="cx-card"><h3>Funded Units report</h3><p class="cx-note">Upload verified fundings to update production and 30/60/90-day calls.</p><label class="cx-f">File</label><input type="file" accept=".xlsx,.xls" data-imp="funded"><div data-preview="funded" style="margin-top:10px">' + importMsg('funded') + '</div></div></div>' +
-        (!isManager() ? '<p class="cx-note">You can preview a report now. Manager or Director access is required only when saving the upload.</p>' : '') + '</div>';
+        (!isManager() ? '<p class="cx-note">Choose an Excel file, review the preview, then import.</p>' : '') + '</div>';
   }
   var importMsgs = {};
   function importMsg(kind) { return importMsgs[kind] ? '<div class="cx-card" style="padding:12px"><div data-import-result>' + importMsgs[kind] + '</div></div>' : ''; }
@@ -1919,17 +1919,9 @@
     });
   }
   function ensureImportAccess() {
-    var key = activeKey();
-    function validate(k) {
-      return rpc('core_api_session', { p_key: k }).then(function (r) {
-        if (!r || ['manager','admin'].indexOf(r.tier) < 0) throw new Error('Manager or Director access is required.');
-        setMgrKey(k); S.tier = r.tier; return k;
-      });
-    }
-    return validate(key).catch(function () {
-      var code = window.prompt('Manager or Director passcode to save this report');
-      if (!code || !code.trim()) throw new Error('Upload canceled. No changes made.');
-      return validate(code.trim());
+    return rpc('core_api_session', { p_key: activeKey() }).then(function (r) {
+      if (!r || ['team','manager','admin'].indexOf(r.tier) < 0) throw new Error('Team access is required to save this report.');
+      S.tier = r.tier;
     });
   }
   function mountFundedHub() {
