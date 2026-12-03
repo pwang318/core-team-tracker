@@ -1516,10 +1516,10 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
 </div>
 </div>
 <div class="view" id="view-snapshot"><div class="ct-snapshot-page">
-<div class="ct-page-head"><div><div class="ct-eyebrow">TEAM ACCOUNTABILITY</div><h1>Team Snapshot</h1><div class="ct-page-sub">Current team production, conversion and execution.</div></div><button class="ct-link-btn" id="snapshot-live-refresh" onclick="refreshSnapshotFresh(this)" type="button">Refresh Live Data</button></div>
-<section class="ct-card"><div class="ct-section-head"><div><div class="ct-kicker">PERFORMANCE SCORECARD</div><h2>Current position vs. performance targets</h2></div><div class="ct-model-chips"><span><b>60%</b> Production</span><span><b>25%</b> Conversion</span><span><b>15%</b> Execution</span></div></div><div id="lp-v2-team-gates"><div class="ct-loading">Loading performance targets…</div></div></section>
-<section class="ct-card"><div class="ct-section-head"><div><div class="ct-kicker">THIS WEEK</div><h2>Team scorecards</h2><div class="ct-page-sub">Loan Partner scorecards with Amanda’s RM execution shown directly underneath.</div></div></div><div id="lp-v2-team-roster"><div class="ct-loading">Loading team scorecard…</div></div><div class="ct-amanda-anchor" id="ct-amanda-snapshot-anchor"></div></section>
-<section class="ct-card ct-standard-strip"><div><div class="ct-kicker">OPERATING STANDARD</div><h2>Produce. Convert. Execute. Grow.</h2><p>LP2 owns client + transaction execution and buyer/buyer-agent work on active contracts. LP1 supports front-end conversion. RM owns partner portfolio health, retention, growth and the listing-agent relationship lane.</p></div><button class="ct-primary-btn" onclick="lpv2Route('standard',this)" type="button">Open Operating Standard</button></section>
+<div class="ct-page-head"><div><div class="ct-eyebrow">TEAM ACCOUNTABILITY</div><h1>Team Snapshot</h1><div class="ct-page-sub">See how the team is performing, then open Production to resolve risks or Growth Plan to address gaps.</div></div><button class="ct-link-btn" id="snapshot-live-refresh" onclick="refreshSnapshotFresh(this)" type="button">Refresh Live Data</button></div>
+<section class="ct-card"><div class="ct-section-head"><div><div class="ct-kicker">PERFORMANCE SCORECARD</div><h2>Are we on track?</h2></div><div class="ct-model-chips"><span><b>60%</b> Production</span><span><b>25%</b> Conversion</span><span><b>15%</b> Execution</span></div></div><div id="lp-v2-team-gates"><div class="ct-loading">Loading performance targets…</div></div></section>
+<section class="ct-card"><div class="ct-section-head"><div><div class="ct-kicker">THIS WEEK</div><h2>Weekly scorecards</h2><div class="ct-page-sub">Review individual results and coach where support is needed.</div></div></div><div id="lp-v2-team-roster"><div class="ct-loading">Loading team scorecard…</div></div><div class="ct-amanda-anchor" id="ct-amanda-snapshot-anchor"></div></section>
+<details class="ct-card ct-standard-strip"><summary>Operating standard &amp; role responsibilities</summary><div><div class="ct-kicker">OPERATING STANDARD</div><h2>Produce. Convert. Execute. Grow.</h2><p>LP2 owns client + transaction execution and buyer/buyer-agent work on active contracts. LP1 supports front-end conversion. RM owns partner portfolio health, retention, growth and the listing-agent relationship lane.</p></div><button class="ct-primary-btn" onclick="lpv2Route('standard',this)" type="button">Open Operating Standard</button></details>
 <div class="ct-legacy-state" id="d-snapshot-body"></div></div></div>
 <div class="view" id="view-ownership">
 <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px">
@@ -1857,13 +1857,13 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
 <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;flex-wrap:wrap;gap:10px">
 <div>
 <h1 style="font-size:25px;font-weight:800;color:var(--ct-navy);margin:0">Team Portfolio</h1>
-<div style="font-size:12px;color:var(--text-3);margin-top:3px">Review partner performance, growth opportunities and account ownership.</div>
+<div style="font-size:12px;color:var(--text-3);margin-top:3px">Start with relationship opportunities. Review performance or change ownership only when needed.</div>
 </div>
 <button class="btn btn-sm" onclick="lpPortfolioRefreshCurrent()">↻ Refresh</button>
 </div>
 <div class="lp-portfolio-tabs" id="lpPortfolioTabs">
 <button class="active" onclick="lpPortfolioTab('overview',this)">Overview</button>
-<button onclick="lpPortfolioTab('tier',this)">Tier Growth</button>
+<button onclick="lpPortfolioTab('tier',this)">Growth opportunities</button>
 
 <button onclick="lpPortfolioTab('ownership',this)">Ownership</button>
 </div>
@@ -15409,3 +15409,5 @@ https://github.com/nodeca/pako/blob/main/LICENSE
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
 </script>
+
+<style id="ct-team-clarity-v1">.who-bar .ct-nav-btn[data-route="portfolio"],.who-bar .ct-nav-btn[data-route="core-command"],.who-bar .ct-nav-btn[data-route="core-plan"],.who-bar .ct-nav-btn[data-route="snapshot"]{min-height:36px}#view-core-command .cx-supporting,#view-core-plan .cx-supporting{margin:0}#view-core-command .cx-supporting>summary,#view-core-plan .cx-supporting>summary{cursor:pointer;font-weight:700}#view-core-command .cx-item,#view-core-plan .cx-item{flex-wrap:wrap}#view-core-command .cx-item .i-meta,#view-core-plan .cx-item .i-meta{white-space:normal}#view-snapshot .ct-standard-strip:not([open]){display:block}#view-snapshot .ct-standard-strip:not([open])>*:not(summary){display:none}#view-snapshot .ct-standard-strip>summary{cursor:pointer;font-weight:700}</style>
