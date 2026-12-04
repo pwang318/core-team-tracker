@@ -9994,7 +9994,7 @@ async function lpSyncAgentProfilesFromUpload(rows){
   var toUpdate=[],toInsert=[];
   rows.forEach(function(row){
     var rawName=(row["Agent"]||"").toString().trim();
-    if(!rawName||rawName.toUpperCase()==="AGENT"||rawName.toUpperCase()==="NAN"||ctExcludedFromActiveAgentRoster(rawName))return;
+    if(!rawName||rawName.toUpperCase()==="AGENT"||rawName.toUpperCase()==="NAN")return;
     var closes=parseInt(row["Closed Past Year"])||0;
     var leads=parseInt(row["Total Leads Past Year"])||0;
     // Shared formula (identical in the RM Tracker): Channel 10+, A 4-9, B 2-3, C requires at
@@ -10013,13 +10013,13 @@ async function lpSyncAgentProfilesFromUpload(rows){
     // A Power BI export is production data, not roster authority. Removed/inactive relationships
     // still get their latest production snapshot stamped for reconciliation, but this function NEVER
     // changes relationship_status or LP/RM ownership, so an import cannot resurrect them.
-    var rosterInactive=existingRelationshipStatusByKey[key]==="inactive"||ctInactiveRosterNames.has(key);
+    var rosterInactive=existingRelationshipStatusByKey[key]==="inactive"||ctInactiveRosterNames.has(key)||ctExcludedFromActiveAgentRoster(rawName);
 
     var rawPowerBiLevel=(row["Level"]||"").toString().trim().toUpperCase();
-    var effectivePowerBiLevel=(rawPowerBiLevel==="A"||rawPowerBiLevel==="B"||rawPowerBiLevel==="C")?rawPowerBiLevel:(tier==="Channel"?"A":tier);
+    var effectivePowerBiLevel=(rawPowerBiLevel==="A"||rawPowerBiLevel==="B"||rawPowerBiLevel==="C")?rawPowerBiLevel:null;
     var payload={agent_name:canonicalName,tier:tier,closes_past_year:closes,total_leads_past_year:leads,retained:isActive,
       powerbi_last_seen_at:powerBiImportStamp,powerbi_level:effectivePowerBiLevel||null};
-    if(rosterInactive)payload.relationship_status="inactive"; // normalize legacy __REMOVED__ markers without reactivating anyone
+    if(rosterInactive){payload.relationship_status="inactive";payload.retained=false;} // preserve source stamp, never reactivate a removed relationship
     if(latestLead)payload.latest_lead_date=latestLead;
     if(latestClose)payload.latest_close_date=latestClose;
     // CORRECTED contact-field precedence: for an EXISTING agent, Power BI may only fill a
