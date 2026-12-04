@@ -91,7 +91,7 @@ details.cx-supporting[open]>summary{margin-bottom:16px}
 .cx .cx-hide{display:none!important}
 .cx-view{padding:4px 0 40px}
 @media (max-width:720px){
-  .cx .cx-split{grid-template-columns:1fr}
+  .cx .cx-split{grid-template-columns:minmax(0,1fr)}
   .cx .cx-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
   .cx .cx-tile{min-height:92px;padding:13px}
   .cx .cx-tile .t-val{font-size:25px}
@@ -133,3 +133,10 @@ details.cx-supporting>summary{display:flex;flex-direction:column;gap:2px}
 .cx .cx-lp-worklists-head .cx-note{margin:3px 0 0}
 .cx .cx-lp-worklists .cx-lp-shortcuts .cx-tile{border:1px solid #c4d3e5;background:#fff;box-shadow:0 2px 6px rgba(11,31,58,.06)}
 .cx .cx-lp-worklists .cx-lp-shortcuts .cx-tile:hover{border-color:var(--cx-purple);box-shadow:0 6px 16px -8px rgba(110,91,216,.5)}
+
+@media(max-width:420px){
+  .cx .cx-card{padding:12px}
+  .cx .cx-item{flex-wrap:wrap;gap:6px}
+  .cx .cx-item .i-meta{white-space:normal;overflow-wrap:anywhere}
+  .cx .cx-supporting > summary{padding:12px}
+}

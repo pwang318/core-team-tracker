@@ -38,6 +38,14 @@ insert into public.velocify_leads(lead_key, referral_partner_name, date_added, l
  ('L1', 'FICTIONAL A ONE', current_date, 'Gavin', 'Started', 'Real Estate Agent'),
  ('L2', 'FICTIONAL B ONE', current_date - 1, 'Karen', 'Contacted', 'Real Estate Agent');
 
+create table public.co_marketing_partners(
+  id serial primary key, partner_name text not null, status text, platform text,
+  your_spend numeric, agent_roster jsonb
+);
+grant select on public.co_marketing_partners to anon, authenticated;
+insert into public.co_marketing_partners(partner_name,status,platform,your_spend,agent_roster) values
+ ('FICTIONAL A ONE','active','zillow',500,'[{"name":"FICTIONAL A ONE"}]');
+
 \i supabase/migrations/20261124_core_execution.sql
 \i supabase/migrations/20261124201000_core_public_lp_summary.sql
 \i supabase/migrations/20261124202000_core_public_lp_schedule.sql
