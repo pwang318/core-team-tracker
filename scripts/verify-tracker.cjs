@@ -95,7 +95,7 @@ assert(html.includes('active_partner_rows:officialTotal,score_partner_rows:score
 assert(html.includes('const official={A:receipt.A,B:receipt.B,C:receipt.C},officialTotal=official.A+official.B+official.C;'),'Official total must equal A+B+C; Channel is a subset');
 assert(html.includes("String(logs[0].errors||'0')!=='0'"),'Only successful shared Power BI reports may be used');
 assert(html.includes("if(!live.verified){const tiers=live.source_levels||{};host.innerHTML="),'LP scorecard must show raw counts but withhold weighted results on unmatched Power BI imports');
-assert(html.includes('profile_rows:rows.length'),'LP must expose matched profile count separately from import rows');assert(html.includes('record_match_verified:rows.length===officialTotal'),'Keep record-level verification separate from the approved source-receipt estimate');
+assert(html.includes('profile_rows:rows.length'),'LP must expose matched profile count separately from import rows');assert(html.includes('record_match_verified:reconciliation.matched'),'Keep verified record-level matching separate from acknowledged historical exceptions');
 assert(html.includes('managed_active_rows:managed.length'),'Managed relationship count must stay separate from official report totals');
 assert(html.includes('var total=live&&(live.verified||live.acknowledged_excluded_rows===5)?Number(live.active_partner_rows):null;'),'LP summary may show explicitly acknowledged source roster, never a browser or managed count');
 assert(html.includes("(total===null?'—':total)"),'LP summary must visibly withhold unverified active count');
@@ -131,6 +131,15 @@ const rmEnd=rmCode.indexOf('function v72DecodeRmPeople');
 assert(rmStart>=0&&rmEnd>rmStart,'RM outcome functions missing');
 const rmContext={window:{}};
 vm.runInNewContext(rmCode.slice(rmStart,rmEnd),rmContext);
+const receiptFixture=vm.runInNewContext(rmCode.slice(rmStart,rmEnd)+'\n({parse:ctV72ParseReceipt,reconcile:ctV72ReceiptReconciliation})',{window:{}});
+const stamp='2026-12-04T17:13:04.036Z',levels={Channel:2,A:19,B:18,C:98};
+const receipt=receiptFixture.parse('core-team-tracker;raw=136;Channel=2;A=19;B=18;C=98;blank=1;profileStamp='+encodeURIComponent(stamp)+';reportVerified=1;profileReconciliation=verified',stamp);
+assert.equal(receiptFixture.reconcile(receipt,levels,135,Date.parse(stamp)).verified,true);
+assert.equal(receiptFixture.reconcile(receipt,{...levels,A:18,B:19},135,Date.parse(stamp)).verified,false,'Identical total with wrong tier counts must not pass');
+assert.equal(receiptFixture.reconcile(receipt,{...levels,C:95},132,Date.parse(stamp)).verified,false,'Three missing rows must not pass automatically');
+assert.equal(receiptFixture.reconcile({...receipt,profile_reconciliation:'pending'},levels,135,Date.parse(stamp)).verified,false,'Pending profile reconciliation must withhold score');
+assert.equal(receiptFixture.reconcile(receipt,levels,135,Date.parse(stamp)+180000).verified,false,'Stale import stamp must withhold score');
+assert.equal(receiptFixture.reconcile(receipt,{...levels,Channel:1},135,Date.parse(stamp)).verified,false,'Wrong Channel count must not pass');
 const record=(act_type,outcome)=>({act_type,outcome});
 const rows=[
  record('Agent Talk-to','Left voicemail'),record('Agent Talk-to','Voicemail'),
