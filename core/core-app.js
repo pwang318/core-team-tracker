@@ -1911,13 +1911,7 @@
   }
 
   // ================================================================ imports and exports
-  function loadXlsx() {
-    if (window.XLSX) return Promise.resolve(window.XLSX);
-    return new Promise(function (res, rej) {
-      var s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-      s.onload = function () { res(window.XLSX); }; s.onerror = function () { rej(new Error('The Excel library could not load.')); }; document.head.appendChild(s);
-    });
-  }
+  function loadXlsx() { return window.ctLoadXlsx(); }
   function ensureImportAccess() {
     return rpc('core_api_session', { p_key: activeKey() }).then(function (r) {
       if (!r || ['team','manager','admin'].indexOf(r.tier) < 0) throw new Error('Team access is required to save this report.');
