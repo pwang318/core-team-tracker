@@ -21,3 +21,36 @@ jobs:
         run: node scripts/test-core-logic.cjs
       - name: Shared library regression tests
         run: node scripts/test-library-loader.cjs
+
+  verify-deployment:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Match live tracker HTML and CORE assets to this commit
+        run: |
+          node - <<'NODE'
+          const fs=require('node:fs'),crypto=require('node:crypto');
+          const paths=['index.html','core/core-logic.js','core/core-app.js','core/core-app.css','ui/director-only-warnings.js'];
+          const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
+          (async()=>{
+            for(let n=0;n<12;n++){
+              const checks=await Promise.all(paths.map(async p=>{
+                try{
+                  const r=await fetch('https://pwang318.github.io/core-team-tracker/'+p+'?verify='+process.env.GITHUB_SHA+'-'+n,{cache:'no-store',signal:AbortSignal.timeout(10000)});
+                  return r.ok&&hash(Buffer.from(await r.arrayBuffer()))===hash(fs.readFileSync(p))?null:p;
+                }catch(e){return p;}
+              }));
+              const failed=checks.filter(Boolean);
+              if(!failed.length){console.log('Live tracker matches commit '+process.env.GITHUB_SHA+' for '+paths.length+' files');return;}
+              console.log('Pending deployed file verification: '+failed.join(', '));
+              if(n<11)await new Promise(r=>setTimeout(r,10000));
+            }
+            throw Error('Live files do not match this production commit');
+          })().catch(e=>{console.error(e.message);process.exitCode=1});
+          NODE
