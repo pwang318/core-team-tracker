@@ -14869,9 +14869,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script id="ct-v72-rm-alignment">
 (function(){
 'use strict';
-const V72_TALK_TYPES=["Agent Talk-to","Active Agent Talk-to","Active Agent Check-in","Reconnect Outreach","CTC Call","Under Contract Call","Birthday Outreach","Holiday Outreach","Agent Appreciation","Market Update","Market Update Call","Sent Market Report","Sent Referral","Co-Marketing Discussion","New Agent Follow-up","Closed Deal Thank You","Loan Client Contact","Listing Agent Update","Buyer Agent Update","Transaction Update"];
-const V72_EXISTING_MEETINGS=["Partner Meeting","Break Breads","Strategic Partner Meeting","Channel Meeting","Team / Office Presentation","Retention Meeting"];
-const V72_MEETING_TYPES=["Partner Meeting","Break Breads","Strategic Partner Meeting","Channel Meeting","Team / Office Presentation","Retention Meeting","New Realtor Meeting"];
+const V72_PHONE_TYPES=["Cold Calls","Agent Talk-to","Active Agent Talk-to","Active Agent Check-in","Agent Partner conversation","Reconnect Outreach","Listing Agent Update","Buyer Agent Update","Transaction Update","Loan Client Contact"];
+const V72_TRANSACTION_TYPES=new Set(["CTC Call","Under Contract Call","Loan Client Contact","Listing Agent Update","Buyer Agent Update","Transaction Update","New Contract","Clear to Close"]);
+const V72_EXISTING_MEETINGS=["Business Planning","Break Bread","Team Meeting","Partner Meeting","Break Breads","Strategic Partner Meeting","Channel Meeting","Team / Office Presentation","Retention Meeting"];
+const V72_MEETING_TYPES=[...V72_EXISTING_MEETINGS,"New Realtor Meeting"];
 const V72_DIRECTOR_TYPES=["Amanda Coaching / Development","RM Scorecard Review","RM Portfolio Review","RM Process Improvement","Tracker / System Development","RM Training","RM Leadership Escalation Support"];
 const V72_GOALS={partnerMeetings:8,teamNewMeetings:5,existingMeetings:5,coldCalls:125,partnerConversations:100,buddyAsks:3};
 const V72_CACHE={at:0,data:null,promise:null};
@@ -14898,10 +14899,14 @@ function ctV72HeldMeeting(a){
   return !!a&&V72_MEETING_TYPES.includes(String(a.act_type||'').trim())&&/^(meeting held|positive|held|completed meeting)$/i.test(String(a.outcome||'').trim());
 }
 function ctV72LiveConversation(a){
-  if(!a||!V72_TALK_TYPES.includes(String(a.act_type||'').trim()))return false;
-  const o=String(a.outcome||'').trim().toLowerCase();
-  return /^(positive|connected|meaningful conversation|talked|spoke|reached\s*\/\s*talked|live conversation)$/.test(o);
+  if(!a)return false;
+  const type=String(a.act_type||'').trim(),notes=String(a.notes||''),prefix=notes.slice(0,8),o=String(a.outcome||'').trim().toLowerCase();
+  if(V72_MEETING_TYPES.includes(type)||/📱|✉/.test(prefix))return false;
+  const phone=/☎/.test(prefix)||/phone call|called agent|spoke by phone|live call/i.test(notes)||/\bcall\b/i.test(type)||V72_PHONE_TYPES.includes(type);
+  return phone&&/^(positive|connected|meaningful conversation|talked|spoke|reached\s*\/\s*talked|live conversation|talked with agent \+ sent follow-up text)$/.test(o);
 }
+function ctV72RelationshipConversation(a){return ctV72LiveConversation(a)&&!V72_TRANSACTION_TYPES.has(String(a.act_type||'').trim());}
+function ctV72TransactionConversation(a){return ctV72LiveConversation(a)&&V72_TRANSACTION_TYPES.has(String(a.act_type||'').trim());}
 function ctV72MeaningfulActivity(a){
   return ctV72HeldMeeting(a)||ctV72LiveConversation(a);
 }
@@ -14915,7 +14920,8 @@ function ctV72WeeklyMetrics(amandaActs,teamActs){
     teamNewMeetings:team.filter(x=>ctV72HeldMeeting(x)&&x.act_type==='New Realtor Meeting').length,
     existingMeetings:existing,
     coldCalls:a.filter(x=>String(x.act_type||'')==='Cold Calls').length,
-    partnerConversations:a.filter(ctV72LiveConversation).length,
+    partnerConversations:a.filter(ctV72RelationshipConversation).length,
+    transactionConversations:a.filter(ctV72TransactionConversation).length,
     buddyAsks:a.filter(x=>String(x.act_type||'')==='Realtor Buddy Referral Ask').length,
     meetingsScheduled:a.filter(x=>String(x.outcome||'').trim()==='Meeting Scheduled').length,
     transactionCalls:a.filter(x=>['CTC Call','Under Contract Call'].includes(String(x.act_type||''))).length,
@@ -15004,7 +15010,7 @@ async function ctRenderAmandaSnapshotV72(){
   const team=(rows||[]).filter(v72TeamActivity),amanda=(rows||[]).filter(v72AmandaActivity),m=ctV72WeeklyMetrics(amanda,team);window.ctAmandaMetricActs=amanda;window.ctV72WeeklyDetail={amanda,team};
   box.innerHTML='<div class="ct-amanda-head"><div><div class="ct-amanda-title">Amanda’s Results and Weekly Activity</div><div class="ct-amanda-sub">Top: monthly portfolio results. Below: activity logged this week in the RM Tracker.</div></div><button class="ct-link-btn" id="ct-amanda-open-rm" type="button">Open RM Tracker ↗</button></div><div class="ct-amanda-grid">'+
     '<div class="ct-amanda-section-label">This Week’s RM Activity · Meetings</div>'+v72Metric('partner','Amanda’s Partner Meetings',m.partnerMeetings,V72_GOALS.partnerMeetings,'All new and existing partner meetings Amanda held')+v72Metric('teamNew','New Realtor Meetings · Amanda + Nyny',m.teamNewMeetings,V72_GOALS.teamNewMeetings,'Combined team total held this week')+v72Metric('existing','Existing Partner Meetings · Amanda',m.existingMeetings,V72_GOALS.existingMeetings,'Amanda’s meetings with current partners')+
-    '<div class="ct-amanda-section-label">This Week’s RM Activity · Outreach and Follow-Up</div>'+v72Metric('cold','New Realtor Calls',m.coldCalls,V72_GOALS.coldCalls,'Amanda’s logged cold calls to new Realtors')+v72Metric('conversations','Partner Conversations',m.partnerConversations,V72_GOALS.partnerConversations,'Confirmed live conversations only; unanswered and unconfirmed outcomes excluded')+v72Metric('buddy','Referral Introductions Requested',m.buddyAsks,V72_GOALS.buddyAsks,'Times Amanda asked a partner for an introduction')+v72Metric('booked','Meetings Booked',m.meetingsScheduled,null,'Meetings scheduled as a result of outreach')+v72Metric('transactions','Active-Loan Agent Calls',m.transactionCalls,null,'CTC and under-contract call attempts with listing agents')+v72Metric('meaningful','Meaningful Contacts',m.meaningfulContacts,null,'Actual conversations or meetings; voicemail and no-answer do not count')+'<div class="ct-amanda-overlap-note"><b>Important:</b> Partner Conversations and Meaningful Contacts may overlap. Do not add them together.</div></div>';
+    '<div class="ct-amanda-section-label">This Week’s RM Activity · Outreach and Follow-Up</div>'+v72Metric('cold','New Realtor Calls',m.coldCalls,V72_GOALS.coldCalls,'Amanda’s logged cold calls to new Realtors')+v72Metric('conversations','Relationship Conversations',m.partnerConversations,V72_GOALS.partnerConversations,'Confirmed live relationship calls; excludes transaction calls')+v72Metric('transactionConversations','Transaction Conversations',m.transactionConversations,null,'Confirmed live transaction calls; separate from relationship goal')+v72Metric('buddy','Referral Introductions Requested',m.buddyAsks,V72_GOALS.buddyAsks,'Times Amanda asked a partner for an introduction')+v72Metric('booked','Meetings Booked',m.meetingsScheduled,null,'Meetings scheduled as a result of outreach')+v72Metric('transactions','Active-Loan Agent Calls',m.transactionCalls,null,'CTC and under-contract call attempts with listing agents')+v72Metric('meaningful','Meaningful Contacts',m.meaningfulContacts,null,'Confirmed live phone conversations or held meetings')+'<div class="ct-amanda-overlap-note"><b>Important:</b> Relationship and Transaction Conversations are separate; Meaningful Contacts includes both. Do not add them together.</div></div>';
   const btn=document.getElementById('ct-amanda-open-rm');if(btn)btn.onclick=()=>{try{window.open('https://pwang318.github.io/amanda-tracker/','_blank','noopener,noreferrer')}catch(e){window.location.href='https://pwang318.github.io/amanda-tracker/'}};
   await ctRenderAmandaOutcomeV72();
 }
@@ -15024,7 +15030,8 @@ const v72WeeklyFilters={
  teamNew:(a,t)=>t.filter(x=>ctV72HeldMeeting(x)&&x.act_type==='New Realtor Meeting'),
  existing:(a)=>a.filter(x=>ctV72HeldMeeting(x)&&V72_EXISTING_MEETINGS.includes(x.act_type)),
  cold:(a)=>a.filter(x=>x.act_type==='Cold Calls'),
- conversations:(a)=>a.filter(ctV72LiveConversation),
+ conversations:(a)=>a.filter(ctV72RelationshipConversation),
+ transactionConversations:(a)=>a.filter(ctV72TransactionConversation),
  buddy:(a)=>a.filter(x=>x.act_type==='Realtor Buddy Referral Ask'),
  booked:(a)=>a.filter(x=>String(x.outcome||'').trim()==='Meeting Scheduled'),
  transactions:(a)=>a.filter(x=>['CTC Call','Under Contract Call'].includes(x.act_type)),
@@ -15230,7 +15237,9 @@ if(typeof prior==='function'&&!prior.__ctV79Wrapped){
    el.style.borderColor=warning?'#e7ba7f':'#cfdce7';el.style.background=warning?'#fff8ed':'#fff';el.textContent=message;
  }
  async function refresh(force){
-   if(running||document.visibilityState==='hidden')return;running=true;
+   if(running||document.visibilityState==='hidden')return;
+   if(!force&&!document.querySelector('#view-snapshot.active, #view-data-hub.active'))return;
+   running=true;
    try{
      const d=new Date(),month=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01';
      const [profiles,logs,leads,latest]=await Promise.all([
