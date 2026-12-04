@@ -15,8 +15,7 @@ repositories and are not touched.
 | Database (additive, `core_*` only) | `supabase/migrations/20261124_core_execution.sql` |
 | Rollback | `supabase/migrations/20261124_core_execution_rollback.sql` |
 
-`index.html` changes by one line (added by the `install-core-execution` workflow, or directly): it loads the two module files after the
-existing scripts. The existing scorecard, Face Time, leads, portfolio,
+`index.html` directly loads the two module files after the existing scripts. The retired installers must not rewrite the application; the Tracker validation workflow enforces one import per module. The existing scorecard, Face Time, leads, portfolio,
 co-marketing, income, data hub, Production Manager and admin views are unchanged.
 
 ## Access model

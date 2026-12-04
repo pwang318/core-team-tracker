@@ -101,17 +101,23 @@ assert(html.includes('var total=live&&(live.verified||live.acknowledged_excluded
 assert(html.includes("(total===null?'—':total)"),'LP summary must visibly withhold unverified active count');
 assert(html.length > 100000, 'Tracker file unexpectedly truncated');
 // CORE execution module (Tuesday Updates, 30/60/90 calls, Command Center, 2027 Plan)
-const coreTag = '<script defer src="./core/core-logic.js?v=20261126s"></script><script defer src="./core/core-app.js?v=20261126u"></script>';
-if (!html.includes(coreTag)) {
-  // The install-core-execution workflow adds the tag right after a push; allow that one window only.
-  assert(fs.existsSync('.github/workflows/install-core-execution.yml'), 'CORE module scripts must load after the tracker, logic first');
-  console.log('Notice: CORE module tag not yet in index.html; install-core-execution workflow will add it.');
+const imports = scripts.flatMap(m => { const src=/\bsrc\s*=\s*["']([^"']+)/i.exec(m[1]); return src ? [src[1].split('?')[0]] : []; });
+for (const path of ['./core/core-logic.js','./core/core-app.js','./ui/director-only-warnings.js']) {
+  assert.equal(imports.filter(s => s === path).length, 1, path + ' must load exactly once');
 }
+assert(imports.indexOf('./core/core-logic.js') < imports.indexOf('./core/core-app.js'), 'CORE logic must load before CORE app');
+assert(!html.includes('CT_INCOME_WORKSHEET_B64'), 'Income worksheet must be an on-demand binary asset');
+assert.equal(fs.readFileSync('assets/Income-Worksheet-Macro-Free.xlsx').subarray(0,4).toString('hex'),'504b0304','Worksheet ZIP signature');
+assert(fs.existsSync('assets/jszip-3.10.1.min.js'),'Word export library must be available locally');
+assert(!scripts.some(m=>m[1].includes('ct-portfolio-word-zip')), 'Word ZIP library must not load on initial render');
+assert.equal((html.match(/xlsx\.full\.min\.js/g)||[]).length,2,'Only the shared Excel loader may specify CDN URLs');
+assert(html.trimEnd().endsWith('</body>\n</html>'),'All scripts and styles must precede the closing document tags');
 for (const f of ['core/core-logic.js', 'core/core-app.js', 'core/core-app.css']) {
   assert(fs.existsSync(f), 'Missing ' + f);
   if (f.endsWith('.js')) { try { new vm.Script(fs.readFileSync(f, 'utf8'), { filename: f }); } catch (e) { errors.push(f + ': ' + e.message); } }
 }
 const coreApp = fs.readFileSync('core/core-app.js', 'utf8');
+assert(!coreApp.includes('xlsx.full.min.js'),'CORE uploads must use the shared Excel loader');
 assert(!/service_role/i.test(coreApp + html), 'No service-role key may appear in browser code');
 assert(!/rest\/v1\/core_/.test(coreApp), 'Borrower tables must only be reached through key-checked core_api functions');
 assert(!/sample|demo data|fixture/i.test(coreApp.replace(/\/\*[\s\S]*?\*\//g, '')), 'No sample-data workflow in production code');
