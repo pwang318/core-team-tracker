@@ -1,12 +1,4 @@
 <!DOCTYPE html>
-<!-- v85 2026-09-24: Portfolio Meeting adds live pipeline snapshot (Leads MTD, active contracts, preapproved buyers, active partners) and uses the latest 78-lead Velocify MTD checkpoint until shared Zapier data catches up. -->
-<!-- v82 2026-09-24: Power BI shared-profile sync hardened: canonical name matching, duplicate workbook rows, and read-back verification now use one normalized key; failed verification reports exact agents. -->
-<!-- v83 2026-09-24: fixes Power BI durable receipt scope error (ctPowerBiSummarySourceApp not defined); preserves v82 shared-profile sync, Top 10 Portfolio Meeting, and ownership authority. -->
-<!-- v87 2026-09-24: Tier Growth Top 10 focuses on loan/pipeline numbers; removes last-touch detail while preserving ownership and opportunity context. -->
-<!-- v86 2026-09-24: Tier Growth Top 10 now includes MTD referrals, active pipeline, preapprovals/prequals, last meaningful touch, RM/LP owner, and a specific opportunity. -->
-<!-- v88 2026-09-24: Tier Growth Top 10 focuses only on loan/business numbers and opportunities; RM/LP ownership removed from meeting rows. -->
-<!-- v81 2026-09-24: Portfolio meeting lists show Top 10 tier-growth candidates, current referrers, and relationship-risk agents; ownership authority preserved. -->
-<!-- v79 2026-09-24: preserves authoritative RM ownership and improves the 30-minute team portfolio meeting view. -->
 
 <html lang="en">
 <head>
@@ -6688,7 +6680,7 @@ function lpscRenderEditTable(){
     var total=lpscGetTotal(m.key,lpscEditData);
     html+='<tr><td style="padding:8px 10px;font-size:13px;font-weight:500;border-bottom:1px solid #f0f2f8">'+m.label+'</td>';
     LPSC_DAYS.forEach(function(day){
-      var v=lpscEditData[m.key+"_"+day]||"";
+      var v=lpscEditData[m.key+"_"+day]??"";
       html+='<td style="padding:6px 8px;border-bottom:1px solid #f0f2f8;text-align:center"><input type="number" min="0" value="'+v+'" data-key="'+m.key+'" data-day="'+day+'" oninput="lpscEditInput(this)" style="width:48px;padding:6px;text-align:center;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:inherit"></td>';
     });
     html+='<td id="lpsc-edit-total-'+m.key+'" style="padding:8px 10px;text-align:center;font-size:13px;font-weight:700;border-bottom:1px solid #f0f2f8">'+total+' <span style="font-size:10px;color:#aaa">/'+m.goal+'</span></td></tr>';
@@ -6764,7 +6756,7 @@ async function lpscSaveEdit(){
   var cleanData={};
   Object.keys(lpscEditData).forEach(function(k){
     var v=lpscEditData[k];
-    cleanData[k]=(v===""||v===null||v===undefined)?0:(parseInt(v)||0);
+    if(v!==""&&v!==null&&v!==undefined) cleanData[k]=parseInt(v)||0;
   });
   try{
     var res=await fetch(SB_URL+"/rest/v1/lp_scorecards?on_conflict=person,week_key",{
@@ -14592,7 +14584,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 })();
 </script>
 <!-- Velocify ownership safety: source records are retained pending Velocify confirmation. Never silently remove a disputed application row or reassign its original LP. -->
-<script defer src="./ui/director-only-warnings.js?v=20261110"></script><script defer src="./core/core-logic.js?v=20261203-single-load"></script><script defer src="./core/core-app.js?v=20261204-shared-loader"></script><style id="ct-three-section-mobile-cleanup">
+<script defer src="./ui/director-only-warnings.js?v=20261110"></script><script defer src="./core/core-logic.js?v=20261203-single-load"></script><script defer src="./core/core-app.js?v=20261204-workflow-history"></script><style id="ct-three-section-mobile-cleanup">
 .who-bar .ct-nav-btn[data-route="portfolio"] .ct-nav-icon,.who-bar .ct-nav-btn[data-route="core-command"] .ct-nav-icon,.who-bar .ct-nav-btn[data-route="core-plan"] .ct-nav-icon{display:none!important}
 @media(max-width:900px){
 .who-bar{flex-wrap:wrap!important;overflow-x:visible!important;overflow-y:visible!important;white-space:normal!important;align-items:stretch!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important}
@@ -14986,7 +14978,7 @@ async function ctGetAlignedPowerBiSummaryV72(force){
     if(!receipt||String(logs[0].errors||'0')!=='0')throw Error('No confirmed shared Power BI report');
     const official={A:receipt.A,B:receipt.B,C:receipt.C},officialTotal=official.A+official.B+official.C;
     const reconciliation=ctV72ReceiptReconciliation(receipt,sourceLevels,rows.length,latestMs);
-    const data={active_partner_rows:officialTotal,score_partner_rows:scorePartners,score_levels:{...scoreLevels,Channel:receipt.Channel},managed_active_rows:managed.length,levels:scoreLevels,source_levels:official,active_names:rows.map(p=>p.agent_name),raw_rows:receipt.raw,raw_source_rows:receipt.raw,stamp:receipt.imported_at,imported_at:receipt.imported_at,profile_rows:rows.length,profile_behind:!reconciliation.matched,unmatched_import_rows:Math.max(0,officialTotal-rows.length),source:'Shared Power BI report totals; managed relationships tracked separately',verified:reconciliation.verified,source_receipt_approved:reconciliation.verified,record_match_verified:reconciliation.matched,acknowledged_excluded_rows:reconciliation.acknowledged?5:0};
+    const data={active_partner_rows:officialTotal,score_partner_rows:scorePartners,score_levels:{...scoreLevels,Channel:receipt.Channel},managed_active_rows:managed.length,levels:scoreLevels,source_levels:official,active_names:rows.map(p=>p.agent_name),source_records:rows.map(p=>({name:p.agent_name,level:p.powerbi_level,closings:Number(p.closes_past_year)||0})),raw_rows:receipt.raw,raw_source_rows:receipt.raw,stamp:receipt.imported_at,imported_at:receipt.imported_at,profile_rows:rows.length,profile_behind:!reconciliation.matched,unmatched_import_rows:Math.max(0,officialTotal-rows.length),source:'Shared Power BI report totals; managed relationships tracked separately',verified:reconciliation.verified,source_receipt_approved:reconciliation.verified,record_match_verified:reconciliation.matched,acknowledged_excluded_rows:reconciliation.acknowledged?5:0};
     V72_CACHE.data=data;V72_CACHE.at=Date.now();return data;
   })().finally(()=>{V72_CACHE.promise=null});
   return V72_CACHE.promise;
@@ -14995,7 +14987,15 @@ window.ctGetLivePowerBiSummary=ctGetAlignedPowerBiSummaryV72;try{ctGetLivePowerB
 const oldInvalidate=window.ctInvalidateLivePowerBi;window.ctInvalidateLivePowerBi=function(){V72_CACHE.at=0;V72_CACHE.data=null;try{if(typeof oldInvalidate==='function')oldInvalidate()}catch(e){}};
 async function ctRenderAmandaOutcomeV72(){
   const box=document.getElementById('ct-amanda-snapshot');if(!box)return;const grid=box.querySelector('.ct-amanda-grid');if(!grid)return;let host=box.querySelector('.ct-rm-v6-outcome');if(!host){host=document.createElement('div');host.className='ct-rm-v6-outcome';grid.before(host)}
-  const live=await ctGetAlignedPowerBiSummaryV72(false);if(!live.verified){const tiers=live.source_levels||{};host.innerHTML='<div role="alert" style="padding:14px;border:1px solid #b98b29;background:#fff8e9;border-radius:10px"><strong>Power BI active agents: '+Number(live.active_partner_rows||0)+'</strong> · A '+Number(tiers.A||0)+' · B '+Number(tiers.B||0)+' · C '+Number(tiers.C||0)+'. <p>Only '+Number(live.profile_rows||0)+' agent profiles are linked; '+Math.max(0,Number(live.raw_source_rows||0)-Number(live.profile_rows||0))+' source rows need reconciliation. Weighted score withheld until profile and referral checks pass.</p></div>';return}const t=v72Milestone(),now=new Date(),monthStart=new Date(now.getFullYear(),now.getMonth(),1),prevStart=new Date(now.getFullYear(),now.getMonth()-1,1),prevEnd=new Date(now.getFullYear(),now.getMonth(),1),iso=d=>d.toISOString().slice(0,10);let currentLeads=[],priorLeads=[];
+  let live;
+  try{
+    live=await ctGetAlignedPowerBiSummaryV72(false);
+  }catch(error){
+    window.ctV72MonthlyDetail=null;
+    host.textContent='Monthly score unavailable. '+error.message;
+    return;
+  }
+  if(!live.verified){const tiers=live.source_levels||{};host.innerHTML='<div role="alert" style="padding:14px;border:1px solid #b98b29;background:#fff8e9;border-radius:10px"><strong>Power BI active agents: '+Number(live.active_partner_rows||0)+'</strong> · A '+Number(tiers.A||0)+' · B '+Number(tiers.B||0)+' · C '+Number(tiers.C||0)+'. <p>Only '+Number(live.profile_rows||0)+' agent profiles are linked; '+Math.max(0,Number(live.raw_source_rows||0)-Number(live.profile_rows||0))+' source rows need reconciliation. Weighted score withheld until profile and referral checks pass.</p></div>';return}const t=v72Milestone(),now=new Date(),monthStart=new Date(now.getFullYear(),now.getMonth(),1),prevStart=new Date(now.getFullYear(),now.getMonth()-1,1),prevEnd=new Date(now.getFullYear(),now.getMonth(),1),iso=d=>d.toISOString().slice(0,10);let currentLeads=[],priorLeads=[];
   [currentLeads,priorLeads]=await Promise.all([sbFetch('GET','velocify_leads?date_added=gte.'+iso(monthStart)+'&select=lead_key,referral_partner_name,date_added&limit=5000'),sbFetch('GET','velocify_leads?date_added=gte.'+iso(prevStart)+'&date_added=lt.'+iso(prevEnd)+'&select=lead_key,referral_partner_name,date_added&limit=5000')]);
   const activeKeys=new Set((live.active_names||[]).map(v72key).filter(Boolean));
   const uniqueLeads=records=>Array.from((records||[]).reduce((m,r,i)=>{const k=String(r.lead_key||'').trim().toUpperCase()||'ROW:'+String(r.referral_partner_name||'')+':'+String(r.date_added||'')+':'+i;if(!m.has(k))m.set(k,r);return m;},new Map()).values());
@@ -15004,7 +15004,7 @@ async function ctRenderAmandaOutcomeV72(){
   const verifiedLeadCheckpoint=0,monthlyLeadCount=scoredCurrentLeads.length;
   const channelCount=v72n(live.score_levels.Channel),sourceLevels=live.source_levels||{},meta={Channel:channelCount,A:v72n(sourceLevels.A),B:v72n(sourceLevels.B),C:v72n(sourceLevels.C),total:v72n(live.active_partner_rows)},dom=Math.max(1,now.getDate()),dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(),projectedLeads=Math.round((monthlyLeadCount/dom)*dim),activeAgentCount=meta.total,score=ctV72ScoreFromMeta(meta,projectedLeads,activeAgentCount,t),currentPace=meta.total?projectedLeads/meta.total:0;
   window.ctV72MonthlyDetail={live,meta,score,target:t,priorLeads:scoredPriorLeads,currentLeads:allCurrentLeads,attributedCurrentLeads:scoredCurrentLeads,monthlyLeadCount,verifiedLeadCheckpoint,projectedLeads,activeAgentCount};
-  host.innerHTML='<div class="ct-rm-v6-head"><div><div class="ct-rm-v6-k">Monthly Results</div><div class="ct-rm-v6-title">Team 100-point outcome estimate · Power BI + Velocify</div></div><div class="ct-rm-v6-total" data-v72-month="overall" role="button" tabindex="0"><span>Overall score</span>'+score.totalPts.toFixed(1)+' / 100</div></div>'+
+  host.innerHTML='<div class="ct-rm-v6-head"><div><div class="ct-rm-v6-k">Monthly Results</div><div class="ct-rm-v6-title">Team 100-point outcome estimate · Power BI + Velocify</div><p>Minimum performance goal · 80 / 100</p></div><div class="ct-rm-v6-total" data-v72-month="overall" role="button" tabindex="0"><span>Overall score</span>'+score.totalPts.toFixed(1)+' / 100</div></div>'+
     '<div class="ct-account-strip" aria-label="Power BI tier counts and active-agent total · Channel is included in A"><div class="ct-account-tile ct-account-channel" data-v72-month="Channel" role="button" tabindex="0"><span class="ct-account-label">Channel · 10+ closings (subset of A)</span><strong class="ct-account-value">'+meta.Channel+'</strong><small class="ct-account-note">Included in Power BI A</small></div><div class="ct-account-tile ct-account-a" data-v72-month="A" role="button" tabindex="0"><span class="ct-account-label">A · Power BI A level (includes Channel)</span><strong class="ct-account-value">'+meta.A+'</strong></div><div class="ct-account-tile ct-account-b" data-v72-month="B" role="button" tabindex="0"><span class="ct-account-label">B · 2–3 closings</span><strong class="ct-account-value">'+meta.B+'</strong></div><div class="ct-account-tile ct-account-c" data-v72-month="C" role="button" tabindex="0"><span class="ct-account-label">C · 1 closing or 1 lead</span><strong class="ct-account-value">'+meta.C+'</strong></div><div class="ct-account-tile ct-account-total" data-v72-month="Power BI Active Agents" role="button" tabindex="0"><span class="ct-account-label">Power BI Active Agents</span><strong class="ct-account-value">'+meta.total+'</strong></div></div>'+
     '<div class="ct-rm-v6-grid"><div class="ct-rm-v6-m" data-v72-month="tier" role="button" tabindex="0"><b>Tier Growth · net Channel/A/B counts · 50 points</b><strong>'+score.tierPts.toFixed(1)+' / 50</strong><small>'+t.label+': '+t.Channel+' Channel · '+t.A+' A · '+t.B+' B</small></div>'+
     '<div class="ct-rm-v6-m" data-v72-month="ratio" role="button" tabindex="0"><b>Referral Leads per Active Agent · 30 points</b><strong>'+score.ratioPts.toFixed(1)+' / 30</strong><small>'+monthlyLeadCount+' Core Team leads MTD'+(monthlyLeadCount>allCurrentLeads.length?' ('+allCurrentLeads.length+' synced; '+(monthlyLeadCount-allCurrentLeads.length)+' confirmed in Velocify, awaiting sync)':scoredCurrentLeads.length<monthlyLeadCount?' ('+scoredCurrentLeads.length+' linked to current active roster)':'')+' · '+projectedLeads+' projected ÷ '+meta.total+' Power BI A/B/C agents = '+score.ratio.toFixed(2)+' · Partner referrals minimum 100 leads/month; dynamic score target 1.15 per active agent; repeat and C-tier leads count</small></div>'+
@@ -15066,15 +15066,11 @@ window.ctV72OpenMonthlyMetric=async function(key){
     const facts=[{name:'Channel',type:meta.Channel+' / '+target.Channel,outcome:'15-point component',detail:'10+ closings'}, {name:'A',type:meta.A+' / '+target.A,outcome:'15-point component',detail:'4–9 closings'}, {name:'B',type:meta.B+' / '+target.B,outcome:'20-point component',detail:'2–3 closings'}, {name:'Projected referrals / active agent',type:(d.projectedLeads||0)+' / '+meta.total,outcome:score.ratioPts.toFixed(1)+' / 30 points',detail:'Target 1.15; every active-agent lead counts'}, {name:'Active agents',type:(d.activeAgentCount||0)+' / 200',outcome:score.activePts.toFixed(1)+' / 20 points',detail:'Current Power BI A/B/C roster'}];
     ctV72DetailModal(title,'Source: '+(live.source||'current Power BI summary')+' · '+(live.imported_at||'date unavailable')+'. Components are capped at their point maximum.',key==='overall'?facts:key==='tier'?facts.slice(0,3):facts.slice(-1));return;
   }
-  const names=[];let source='Latest Power BI summary: '+(live.source||'unknown source')+' · '+(live.imported_at||'date unavailable')+'.';
-  try{
-    const snap=typeof ctGetCurrentPowerBiSnapshot==='function'?ctGetCurrentPowerBiSnapshot():null;
-    if(snap&&snap.by_agent&&snap.imported_at===live.imported_at){
-      Object.values(snap.by_agent).forEach(r=>{const level=String(r.level||'').toUpperCase();if(!['A','B','C'].includes(level))return;if(key==='Total Active'||key===level||(key==='Channel'&&Number(r.closed_12mo||0)>=10))names.push({name:r.name,type:'Power BI '+level,outcome:Number(r.closed_12mo||0)+' closings',detail:''})});
-    }
-  }catch(e){}
+  const names=(live.source_records||[]).filter(row=>key==='Total Active'||key===row.level||(key==='Channel'&&row.level==='A'&&row.closings>=10))
+    .map(row=>({name:row.name,type:'Power BI '+row.level,outcome:row.closings+' closings',detail:''}));
   const count=key==='Total Active'?meta.total:Number(meta[key]||0);
-  source+=' '+count+' '+key+' accounts.'+(names.length!==count?' Agent-level names are unavailable or incomplete in this browser; use the current Power BI upload for the full roster.':' Agent list matches the displayed count.');
+  const source='Shared Power BI report · '+(live.imported_at||'date unavailable')+' · '+count+' '+key+' accounts.'+
+    (names.length!==count?' Shared profiles cover '+names.length+' of the reported accounts.':' Agent list matches the displayed count.');
   ctV72DetailModal(key+' accounts · '+count,source,names);
 };
 function ctV72TileClick(e){

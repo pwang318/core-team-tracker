@@ -1,20 +1,33 @@
-# CORE end-to-end tests
+# Tracker regression tests
 
-Runs the real tracker in Chrome against a local Postgres that has the CORE
-migration applied, through `mock-supabase.cjs` (a small stand-in for the Supabase
-REST endpoint that executes every call as the `anon` role, so key checks,
-triggers and validation are the real database code). All data is synthetic.
+The browser suite runs the tracker on localhost with synthetic records. It blocks
+external browser requests and redirects Supabase calls to a localhost REST adapter.
+The adapter runs real PostgreSQL functions and triggers with the corresponding
+Supabase roles. The suite covers the public bookmark, LP and management views,
+workbook import and replay, required call outcomes, history, scorecard saves and
+drill-downs, exports, network recovery, and Chromium mobile emulation.
+
+From the repository root, point the PostgreSQL client at a local disposable
+instance. Use separate empty databases for the SQL and browser suites.
 
 ```bash
-# 1. disposable database
-createdb e2e && psql -d e2e -v ON_ERROR_STOP=1 -f scripts/e2e/seed.sql
-# 2. local API stand-in (needs: npm i pg)
-PGURL=postgres://localhost/e2e node scripts/e2e/mock-supabase.cjs 54321 &
-# 3. browser tests (needs: npm i playwright xlsx pg; Chrome installed)
-PGURL=postgres://localhost/e2e ONLY=main node scripts/e2e/core-e2e.cjs
-# 4. regression against the previous production index.html
-git show backup-pre-core-20261124:index.html > /tmp/baseline.html
-PGURL=postgres://localhost/e2e ONLY=regression BASELINE_HTML=/tmp/baseline.html node scripts/e2e/core-e2e.cjs
+createdb core_sql
+psql -X -d core_sql -v ON_ERROR_STOP=1 -f scripts/sql/test-core-execution.sql
+createdb core_browser
+psql -X -d core_browser -v ON_ERROR_STOP=1 -f scripts/e2e/seed.sql
+
+npm ci --prefix scripts/e2e
+npx --prefix scripts/e2e playwright install chromium
+export PGURL=postgres://localhost/core_browser
+node scripts/e2e/mock-supabase.cjs &
+adapter=$!
+trap 'kill "$adapter"' EXIT
+curl --fail http://127.0.0.1:54321/__log
+git show origin/backup-pre-core-20261124:index.html > /tmp/core-baseline.html
+BASELINE_HTML=/tmp/core-baseline.html node scripts/e2e/core-e2e.cjs
 ```
 
-Screenshots and `results.json` are written to `/tmp/core-e2e`.
+Set `CHROME` to use a locally installed Chromium executable. Use a freshly
+seeded browser database on each run. Results are written to `/tmp/core-e2e`
+unless `E2E_OUT` is set. GitHub Actions runs both suites on each pull request and
+on pushes to main.
