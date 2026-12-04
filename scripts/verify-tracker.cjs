@@ -121,6 +121,41 @@ assert(!coreApp.includes('xlsx.full.min.js'),'CORE uploads must use the shared E
 assert(!/service_role/i.test(coreApp + html), 'No service-role key may appear in browser code');
 assert(!/rest\/v1\/core_/.test(coreApp), 'Borrower tables must only be reached through key-checked core_api functions');
 assert(!/sample|demo data|fixture/i.test(coreApp.replace(/\/\*[\s\S]*?\*\//g, '')), 'No sample-data workflow in production code');
+
+// RM outcome metrics: only confirmed outcomes qualify; drilldowns must use the same predicates.
+const rmBlock=scripts.find(m=>m[1].includes('ct-v72-rm-alignment'));
+assert(rmBlock,'RM outcome script missing');
+const rmCode=rmBlock[2];
+const rmStart=rmCode.indexOf('const V72_TALK_TYPES=');
+const rmEnd=rmCode.indexOf('function v72DecodeRmPeople');
+assert(rmStart>=0&&rmEnd>rmStart,'RM outcome functions missing');
+const rmContext={window:{}};
+vm.runInNewContext(rmCode.slice(rmStart,rmEnd),rmContext);
+const record=(act_type,outcome)=>({act_type,outcome});
+const rows=[
+ record('Agent Talk-to','Left voicemail'),record('Agent Talk-to','Voicemail'),
+ record('Agent Talk-to','Positive'),record('Listing Agent Update','Reached / talked'),
+ record('CTC Call','No answer'),record('Agent Talk-to','Requires follow-up'),
+ record('Agent Talk-to','Meeting Scheduled'),record('New Realtor Meeting','Meeting Scheduled'),
+ record('New Realtor Meeting','Meeting Held'),record('Partner Meeting','Positive'),
+ record('Break Breads','No answer'),record('Reconnect Outreach','Completed non-call task'),
+ record('Cold Calls','Left voicemail')
+];
+const metrics=rmContext.window.ctV72WeeklyMetrics(rows,rows);
+assert.equal(metrics.partnerConversations,2,'Only confirmed live conversations count');
+assert.equal(metrics.partnerMeetings,2,'Only held meetings count, including verified legacy Positive outcome');
+assert.equal(metrics.teamNewMeetings,1,'Booked meetings must not count as held');
+assert.equal(metrics.meaningfulContacts,4,'Meaningful contact excludes attempts and unverified outcomes');
+assert.equal(metrics.coldCalls,1,'Unanswered cold calls still count as attempts');
+assert.equal(metrics.meetingsScheduled,2,'Booked meetings are reported separately');
+const filterCode=rmCode.match(/const v72WeeklyFilters=\{[\s\S]*?\n\};/)?.[0];
+assert(filterCode,'RM drilldown filters missing');
+const filters=vm.runInNewContext(rmCode.slice(rmStart,rmEnd)+'\n'+filterCode+'\nv72WeeklyFilters',{window:{}});
+assert.equal(filters.conversations(rows).length,metrics.partnerConversations,'Conversation drilldown must match tile');
+assert.equal(filters.partner(rows).length,metrics.partnerMeetings,'Meeting drilldown must match tile');
+assert.equal(filters.teamNew(rows,rows).length,metrics.teamNewMeetings,'Team meeting drilldown must match tile');
+assert(rmCode.includes('Weekly activity unavailable. Refresh to retry; no zero totals substituted.'),'Failed activity fetch must not render false zero counts');
+
 if (errors.length) {
   console.error(errors.join('\n'));
   process.exitCode = 1;
