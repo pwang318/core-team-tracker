@@ -1,13 +1,4 @@
 <!DOCTYPE html>
-<!-- v85 2026-09-24: Portfolio Meeting adds live pipeline snapshot (Leads MTD, active contracts, preapproved buyers, active partners) and uses the latest 78-lead Velocify MTD checkpoint until shared Zapier data catches up. -->
-<!-- v82 2026-09-24: Power BI shared-profile sync hardened: canonical name matching, duplicate workbook rows, and read-back verification now use one normalized key; failed verification reports exact agents. -->
-<!-- v83 2026-09-24: fixes Power BI durable receipt scope error (ctPowerBiSummarySourceApp not defined); preserves v82 shared-profile sync, Top 10 Portfolio Meeting, and ownership authority. -->
-<!-- v87 2026-09-24: Tier Growth Top 10 focuses on loan/pipeline numbers; removes last-touch detail while preserving ownership and opportunity context. -->
-<!-- v86 2026-09-24: Tier Growth Top 10 now includes MTD referrals, active pipeline, preapprovals/prequals, last meaningful touch, RM/LP owner, and a specific opportunity. -->
-<!-- v88 2026-09-24: Tier Growth Top 10 focuses only on loan/business numbers and opportunities; RM/LP ownership removed from meeting rows. -->
-<!-- v81 2026-09-24: Portfolio meeting lists show Top 10 tier-growth candidates, current referrers, and relationship-risk agents; ownership authority preserved. -->
-<!-- v79 2026-09-24: preserves authoritative RM ownership and improves the 30-minute team portfolio meeting view. -->
-
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
@@ -1857,15 +1848,14 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
 <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;flex-wrap:wrap;gap:10px">
 <div>
 <h1 style="font-size:25px;font-weight:800;color:var(--ct-navy);margin:0">Team Portfolio</h1>
-<div style="font-size:12px;color:var(--text-3);margin-top:3px">Start with relationship opportunities. Review performance or change ownership only when needed.</div>
+<div style="font-size:12px;color:var(--text-3);margin-top:3px">Performance, commitments and supporting records.</div>
 </div>
 <button class="btn btn-sm" onclick="lpPortfolioRefreshCurrent()">↻ Refresh</button>
 </div>
 <div class="lp-portfolio-tabs" id="lpPortfolioTabs">
 <button class="active" onclick="lpPortfolioTab('overview',this)">Overview</button>
-<button onclick="lpPortfolioTab('tier',this)">Growth opportunities</button>
-
-<button onclick="lpPortfolioTab('ownership',this)">Ownership</button>
+<button onclick="lpPortfolioTab('actions',this)">Action Items</button>
+<button onclick="lpPortfolioTab('reports',this)">Reports</button>
 </div>
 <div class="lp-portfolio-panel active" id="lp-portfolio-overview">
 <div style="display:flex;gap:6px;margin-bottom:14px">
@@ -10915,106 +10905,80 @@ function pfrCompactOverview(body,summaries,directorRows,newWarnings,agentPace){
     {label:'Leadership escalations',find:'Required Leadership Escalations',group:'activity'}
   ];
   var nav=document.createElement('div');nav.className='pfr-overview';
-  var start=document.createElement('section'), title=document.createElement('h3'), instruction=document.createElement('p');
-  title.textContent='Start with the weekly decisions';
-  instruction.textContent='Review last week’s commitments. Pick the one production blocker and the partner outreach that need a decision this week.';
-  start.append(title,instruction);nav.append(start);
-  var changes=document.createElement('div');
-  changes.dataset.portfolioChanges=String(newWarnings||0);
-  var changesPanel=document.createElement('details'), changesTitle=document.createElement('summary');
-  changesTitle.textContent='What changed since last week?';
-  changesPanel.append(changesTitle,changes);nav.append(changesPanel);
-  if(agentPace){
-    var pace=document.createElement('details'), paceTitle=document.createElement('summary'), paceLine=document.createElement('p');
-    paceTitle.textContent='Agent Lead Pace';
-    paceLine.textContent=agentPace.through ?
-      agentPace.realtor+' Realtor referrals · '+agentPace.builder+' builder referrals this month · '+agentPace.agents+' Realtors sent leads in the last 30 days' :
-      'No dated Realtor or builder referral records in the synced feed.';
-    pace.append(paceTitle,paceLine);
-    var paceDetail=document.createElement('details'), paceLabel=document.createElement('summary'), context=document.createElement('p');
-    paceLabel.textContent='Goal and follow-up';
-    context.textContent=(agentPace.goal===null?'Portfolio referral goal unavailable.':agentPace.portfolioLeads+' total portfolio leads this month toward a goal of '+agentPace.goal+' across sources.')+
-      (agentPace.through?' · Itemized Realtor and builder records through '+agentPace.through+' · '+agentPace.unassigned+' of '+agentPace.recentRealtor+' synced Realtor referrals from the last 7 days have no LP recorded.':'');
-    var followUp=document.createElement('p');
-    followUp.textContent='RM: ask three agents for a specific buyer introduction. Mack: confirm the LP owner and next contact date. Record the commitments and review introductions and buyer conversations at the next meeting.';
-    paceDetail.append(paceLabel,context,followUp);pace.append(paceDetail);nav.append(pace);
-  }
-  if(directorRows){
-    var overview=document.createElement('details'), overviewTitle=document.createElement('summary');
-    overviewTitle.textContent='Director overview';overview.append(overviewTitle);
-    directorRows.forEach(function(row){
-      var item=document.createElement('p'), title=document.createElement('strong');
-      title.textContent=row[0]+' · '+row[1];
-      item.append(title,document.createElement('br'),document.createTextNode(row[2]));
-      if(row[3]){
-        var link=document.createElement('button');link.type='button';link.className='ct-link-btn';link.textContent='Open Partner Growth';
-        link.onclick=function(){document.querySelector('.ct-nav-btn[data-route="'+row[3]+'"]')?.click();};
-        item.append(document.createElement('br'),link);
-      }
-      overview.append(item);
-    });
-    nav.append(overview);
-  }
-  var priorities=document.createElement('section'), priorityLinks=document.createElement('div');
-  priorityLinks.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
-  priorities.append(priorityLinks);start.after(priorities);
-  var reportLabel=document.createElement('label'), reportSelect=document.createElement('select');
-  reportLabel.append(document.createTextNode('Portfolio reports '),reportSelect);
-  reportSelect.className='ct-link-btn';
-  reportSelect.add(new Option('Choose a report',''));
-  priorities.append(reportLabel);
-  var groups={};
-  [['numbers','Portfolio performance'],['relationships','Partner follow-up'],['activity','Actions and feedback']].forEach(function(pair){
-    var group=document.createElement('optgroup');group.label=pair[1];reportSelect.append(group);groups[pair[0]]=group;
-  });
+  var overview=document.createElement('section'),actions=document.createElement('section'),reports=document.createElement('section');
   var detail=document.createElement('section');detail.className='lp-portfolio-active-detail';
+  var pages={overview:overview,actions:actions,reports:reports},entries=[];
+  function heading(parent,label){var el=document.createElement('h3');el.textContent=label;parent.append(el);}
+  function grid(parent){var el=document.createElement('div');el.className='pfr-overview-grid';parent.append(el);return el;}
+  function reportButton(parent,entry){
+    var button=document.createElement('button');button.type='button';button.className='lp-portfolio-topic-tile';
+    button.dataset.portfolioTopic=String(entry.index);button.setAttribute('aria-expanded','false');
+    var label=document.createElement('b');label.textContent=entry.label;button.append(label);
+    if(summaries[entry.label]){var meta=document.createElement('span');meta.textContent=summaries[entry.label];button.append(meta);}
+    var arrow=document.createElement('span');arrow.className='pfr-arrow';arrow.textContent='›';arrow.setAttribute('aria-hidden','true');button.append(arrow);
+    button.addEventListener('click',function(){
+      var expanded=button.getAttribute('aria-expanded')==='true';
+      nav.querySelectorAll('[data-portfolio-topic]').forEach(function(link){link.setAttribute('aria-expanded','false');});
+      if(expanded){detail.remove();return;}
+      button.setAttribute('aria-expanded','true');detail.replaceChildren(cards[entry.index]);parent.after(detail);
+    });parent.append(button);
+  }
   cards.forEach(function(card,i){
-    var heading=(card.firstElementChild&&card.firstElementChild.textContent||'').trim();
-    var entry=i===0?{label:'Meeting brief',group:'Start here'}:titles.find(function(t){return heading.indexOf(t.find)===0;})||{label:heading.slice(0,50)||'More detail',group:'activity'};
-    // v90: Health scoring is temporarily removed from Portfolio until its source logic is rebuilt.
-    if(entry.label==='Partner health'){ card.style.display='none'; return; }
-    var primary=['Meeting brief','Relationship risks'].indexOf(entry.label);
-    if(primary>=0){
-      var button=document.createElement('button');
-      button.type='button';button.className='ct-link-btn';button.dataset.portfolioTopic=String(i);
-      button.setAttribute('aria-expanded','false');button.textContent=entry.label;
-      if(summaries[entry.label])button.title=summaries[entry.label];
-      priorityLinks.append(button);
-    }else{
-      groups[entry.group].append(new Option(entry.label,String(i)));
-    }
+    var title=(card.firstElementChild&&card.firstElementChild.textContent||'').trim();
+    var entry=i===0?{label:'Meeting brief',group:'activity'}:titles.find(function(t){return title.indexOf(t.find)===0;})||{label:title.slice(0,50)||'More detail',group:'activity'};
+    if(entry.label==='Partner health'){card.style.display='none';return;}
+    entries.push({label:entry.label,group:entry.group,index:i});
     card.querySelectorAll('[onclick]').forEach(function(control){
       if(control.matches('a,button,[role="button"]'))return;
       control.setAttribute('role','button');control.setAttribute('tabindex','0');
     });
   });
-  body.replaceChildren(nav);
-  body._portfolioCards=cards;
-  body._portfolioDetail=detail;
-  function openReport(index){
-    var card=cards[index];
-    if(!card)return;
-    detail.replaceChildren(card);
-    priorities.after(detail);
-    var actions=card.querySelector('[data-weekly-actions]');
-    if(actions&&window.CoreApp)window.CoreApp.renderWeeklyActions(actions);
+  heading(overview,'Business health');var overviewGrid=grid(overview);
+  ['Power BI agent tiers','Referral pace','Pipeline signals','Tier movement','Relationship risks','Growth plans','Meeting cadence','Leadership escalations'].forEach(function(label){
+    var entry=entries.find(function(e){return e.label===label;});if(entry)reportButton(overviewGrid,entry);
+  });
+  var changes=document.createElement('div');changes.dataset.portfolioChanges=String(newWarnings||0);
+  var changesPanel=document.createElement('details'),changesTitle=document.createElement('summary');
+  changesTitle.textContent='What changed since last week?';changesPanel.append(changesTitle,changes);overview.append(changesPanel);
+  if(agentPace){
+    var pace=document.createElement('details'),paceTitle=document.createElement('summary'),paceLine=document.createElement('p');
+    paceTitle.textContent='Agent lead pace';
+    paceLine.textContent=agentPace.through?agentPace.realtor+' Realtor referrals · '+agentPace.builder+' builder referrals this month · '+agentPace.agents+' Realtors sent leads in the last 30 days':'No dated Realtor or builder referral records in the synced feed.';
+    pace.append(paceTitle,paceLine);var context=document.createElement('p');
+    context.textContent=(agentPace.goal===null?'Portfolio referral goal unavailable.':agentPace.portfolioLeads+' total portfolio leads this month toward a goal of '+agentPace.goal+' across sources.')+(agentPace.through?' · Itemized records through '+agentPace.through+' · '+agentPace.unassigned+' of '+agentPace.recentRealtor+' recent Realtor referrals have no LP recorded.':'');
+    pace.append(context);overview.append(pace);
   }
-  priorityLinks.addEventListener('click',function(event){
-    var button=event.target.closest('[data-portfolio-topic]');
-    if(!button)return;
-    var expanded=button.getAttribute('aria-expanded')==='true';
-    priorityLinks.querySelectorAll('button').forEach(function(link){link.setAttribute('aria-expanded','false');});
-    reportSelect.value='';
-    if(expanded){detail.remove();return;}
-    button.setAttribute('aria-expanded','true');
-    openReport(button.dataset.portfolioTopic);
+  if(directorRows){
+    var director=document.createElement('details'),directorTitle=document.createElement('summary');directorTitle.textContent='Director priorities';director.append(directorTitle);
+    directorRows.forEach(function(row){var p=document.createElement('p');p.textContent=row[0]+' · '+row[1]+' — '+row[2];director.append(p);});overview.append(director);
+  }
+  heading(actions,'Outstanding commitments');
+  var commitmentHost=cards[0].querySelector('[data-weekly-actions]');if(commitmentHost)actions.append(commitmentHost);
+  heading(actions,'Supporting action lists');var actionGrid=grid(actions);
+  ['Relationship risks','Contact and referral reminders','Growth plans','Meeting cadence','Growth next steps','Service recovery','Leadership escalations','Meeting brief'].forEach(function(label){
+    var entry=entries.find(function(e){return e.label===label;});if(entry)reportButton(actionGrid,entry);
   });
-  reportSelect.addEventListener('change',function(){
-    priorityLinks.querySelectorAll('button').forEach(function(link){link.setAttribute('aria-expanded','false');});
-    if(reportSelect.value===''){detail.remove();return;}
-    openReport(reportSelect.value);
+  heading(reports,'Report library');
+  [['numbers','Performance and production'],['relationships','Relationship health'],['activity','Results and commitments']].forEach(function(pair){
+    var group=document.createElement('section');heading(group,pair[1]);var groupGrid=grid(group);
+    entries.filter(function(e){return e.group===pair[0];}).forEach(function(entry){reportButton(groupGrid,entry);});reports.append(group);
   });
-  if(window.CoreApp)window.CoreApp.renderPortfolioChanges(changes);
+  var links=document.createElement('div');links.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-top:12px';
+  [['tier','Tier growth and partners'],['ownership','Ownership and assignments']].forEach(function(pair){
+    var button=document.createElement('button');button.type='button';button.className='ct-link-btn';button.textContent=pair[1];
+    button.onclick=function(){window.lpPortfolioTab(pair[0],null);};links.append(button);
+  });
+  reports.append(links);nav.append(overview,actions,reports);
+  body.replaceChildren(nav);body._portfolioCards=cards;body._portfolioDetail=detail;body._portfolioNav=nav;
+  function selectPage(name){
+    if(!Object.prototype.hasOwnProperty.call(pages,name))name='overview';
+    detail.remove();nav.querySelectorAll('[data-portfolio-topic]').forEach(function(button){button.setAttribute('aria-expanded','false');});
+    Object.keys(pages).forEach(function(key){pages[key].hidden=key!==name;});
+    body.dataset.portfolioSection=name;
+    if(name==='actions'&&commitmentHost&&window.CoreApp)window.CoreApp.renderWeeklyActions(commitmentHost);
+    if(name==='overview'&&window.CoreApp)window.CoreApp.renderPortfolioChanges(changes);
+  }
+  body._portfolioSwitch=selectPage;selectPage(body.dataset.portfolioSection||'overview');
 }
 document.addEventListener('keydown',function(event){
   if((event.key==='Enter'||event.key===' ')&&event.target.matches('#pfr-body [role="button"][onclick]')){event.preventDefault();event.target.click();}
@@ -11940,14 +11904,23 @@ async function v33CancelSharedFaceTime(){var id=document.getElementById('v33FtId
     document.querySelectorAll('#lpPortfolioTabs button').forEach(b=>b.classList.remove('active'));
     if(btn)btn.classList.add('active');
     document.querySelectorAll('#view-portfolio .lp-portfolio-panel').forEach(p=>p.classList.remove('active'));
-    const panel=document.getElementById('lp-portfolio-'+name);if(panel)panel.classList.add('active');
-    if(name==='overview'){try{pfrLoad()}catch(e){}}
+    const portfolioMode=['overview','actions','reports'].includes(name);
+    const panel=document.getElementById('lp-portfolio-'+(portfolioMode?'overview':name));if(panel)panel.classList.add('active');
+    if(!btn && ['tier','ownership'].includes(name)){const reportButton=document.querySelector('#lpPortfolioTabs button:last-child');if(reportButton)reportButton.classList.add('active');}
+    if(portfolioMode){
+      const body=document.getElementById('pfr-body');if(body)body.dataset.portfolioSection=name;
+      if(body&&body._portfolioSwitch&&body._portfolioNav&&body.contains(body._portfolioNav))body._portfolioSwitch(name);
+      else try{pfrLoad()}catch(e){}
+    }
     if(name==='tier'){loadTier();(async()=>{try{if(typeof ctHydrateSharedPowerBiSnapshot==='function')await ctHydrateSharedPowerBiSnapshot();if(typeof renderGrowthScoreboard==='function')renderGrowthScoreboard();if(typeof ctRenderTierOpportunities==='function')await ctRenderTierOpportunities();if(typeof renderVelocifyLeaderboard==='function')renderVelocifyLeaderboard();if(typeof renderLeaderboard==='function')renderLeaderboard();}catch(e){console.warn('Tier growth list',e)}})();}
     if(name==='health')loadHealth();
     if(name==='ownership')mountOwnership();
   };
   window.lpPortfolioRefreshCurrent=function(){
-    if(currentPortfolioTab==='overview'){try{pfrLoad()}catch(e){}}
+    if(['overview','actions','reports'].includes(currentPortfolioTab)){
+      const body=document.getElementById('pfr-body');if(body)body.dataset.portfolioSection=currentPortfolioTab;
+      try{pfrLoad()}catch(e){}
+    }
     else if(currentPortfolioTab==='tier')loadTier();
     else if(currentPortfolioTab==='health')loadHealth();
     else if(currentPortfolioTab==='ownership')mountOwnership();
@@ -11958,6 +11931,7 @@ async function v33CancelSharedFaceTime(){var id=document.getElementById('v33FtId
   window.openPortfolioReviewView=function(btn){
     if(typeof oldPortfolio==='function')oldPortfolio(btn);
     currentPortfolioTab='overview';
+    const body=document.getElementById('pfr-body');if(body){body.dataset.portfolioSection='overview';if(body._portfolioNav&&body.contains(body._portfolioNav)&&body._portfolioSwitch)body._portfolioSwitch('overview');}
     document.querySelectorAll('#lpPortfolioTabs button').forEach((tab,i)=>tab.classList.toggle('active',i===0));
     document.querySelectorAll('#view-portfolio .lp-portfolio-panel').forEach(panel=>panel.classList.toggle('active',panel.id==='lp-portfolio-overview'));
   };
