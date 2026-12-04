@@ -470,24 +470,83 @@
     host.innerHTML = '<h3>Shared weekly actions</h3><p class="cx-note" role="status">Loading commitments…</p>';
     apiAct('core_api_weekly_actions', { p_action: 'list', p: {} }).then(function (rows) {
       if (!current()) return;
+      if (!Array.isArray(rows)) throw new Error('Shared commitment records unavailable.');
       var open = rows.filter(function (row) { return !row.completed_at; });
       var completed = rows.filter(function (row) { return row.completed_at; });
-      host.innerHTML = '<h3>Shared weekly actions</h3><p class="cx-note">Review open commitments first. Add one priority per area and record the result when it’s done.</p>' +
-        (open.length ? open.map(actionRow).join('') : '<p>No open commitments.</p>') +
+      open.sort(function (a, b) { return String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')) || String(a.owner_name || '').localeCompare(String(b.owner_name || '')); });
+      completed.sort(function (a, b) { return String(b.completed_at || '').localeCompare(String(a.completed_at || '')); });
+      var overdue = open.filter(function (row) { return row.due_date && row.due_date < today(); });
+      var owners = Array.from(new Set(rows.map(function (row) { return row.owner_name; }).filter(Boolean))).sort(function (a,b) { return a.localeCompare(b); });
+      var status = ['outstanding','overdue','completed','all'].includes(host.dataset.actionStatus) ? host.dataset.actionStatus : 'outstanding';
+      var owner = owners.includes(host.dataset.actionOwner) ? host.dataset.actionOwner : '';
+      host.innerHTML = '<h3>Shared weekly actions</h3>' +
+        '<p class="cx-note"><b>' + open.length + ' outstanding · ' + overdue.length + ' overdue · ' + completed.length + ' completed</b></p>' +
+        '<div class="cx-row"><label>Status <select data-action-status><option value="outstanding">Outstanding</option><option value="overdue">Overdue</option><option value="completed">Completed</option><option value="all">All</option></select></label>' +
+        '<label>Owner <select data-action-owner><option value="">All owners</option>' + owners.map(function (name) { return '<option value="' + esc(name) + '">' + esc(name) + '</option>'; }).join('') + '</select></label>' +
+        '<button type="button" class="cx-btn" data-action-export>Export Excel</button><button type="button" class="cx-btn" data-action-copy>Copy summary</button></div>' +
+        '<p class="cx-note" data-action-count aria-live="polite"></p><div data-action-list></div>' +
         (writable ? '<details><summary>Add a commitment</summary><form data-add-action class="cx-stack">' +
           '<label class="cx-f">Area <select name="area"><option>Production</option><option>Relationships</option><option>Leadership</option></select></label>' +
           '<label class="cx-f">Owner <input name="owner_name" required maxlength="80"></label>' +
           '<label class="cx-f">Next action <input name="next_action" required maxlength="500"></label>' +
           '<label class="cx-f">Due date <input type="date" name="due_date" required></label>' +
           '<label class="cx-f">Success measure <input name="success_measure" required maxlength="500"></label>' +
-          '<button class="cx-btn primary">Save commitment</button></form></details>' : '') +
-        (completed.length ? '<details><summary>Recently completed (' + completed.length + ')</summary>' + completed.map(actionRow).join('') + '</details>' : '');
+          '<button class="cx-btn primary">Save commitment</button></form></details>' : '');
+      var statusInput = $('[data-action-status]', host), ownerInput = $('[data-action-owner]', host), list = $('[data-action-list]', host);
+      statusInput.value = status; ownerInput.value = owner;
+      function filtered() {
+        var selected = status === 'completed' ? completed : status === 'overdue' ? overdue : status === 'all' ? open.concat(completed) : open;
+        return selected.filter(function (row) { return !owner || row.owner_name === owner; });
+      }
+      function renderList() {
+        if (!current()) return;
+        var visible = filtered();
+        $('[data-action-count]', host).textContent = visible.length + ' matching commitments';
+        list.innerHTML = visible.length ? visible.map(actionRow).join('') : '<p class="cx-note">No commitments match these filters.</p>';
+        $all('[data-edit-action]', list).forEach(function (form) {
+          bindSave(form, 'edit', { id: form.dataset.editAction, version: form.dataset.version });
+        });
+        $all('[data-complete-action]', list).forEach(function (form) { bindSave(form, 'complete', { id: form.dataset.completeAction }); });
+      }
+      function updateFilters() {
+        status = statusInput.value; owner = ownerInput.value;
+        host.dataset.actionStatus = status; host.dataset.actionOwner = owner;
+        renderList();
+      }
+      statusInput.addEventListener('change', updateFilters);
+      ownerInput.addEventListener('change', updateFilters);
+      $('[data-action-export]', host).onclick = function () {
+        if (!current()) return;
+        var button = this; button.disabled = true;
+        var selected = filtered().slice();
+        loadXlsx().then(function (XLSX) {
+          if (!current()) return;
+          var records = [['Status','Area','Owner','Next action','Due date','Success measure','Result','Completed at']];
+          selected.forEach(function (row) {
+            records.push([row.completed_at ? 'Complete' : row.due_date && row.due_date < today() ? 'Overdue' : 'Outstanding',
+              row.area,row.owner_name,row.next_action,row.due_date,row.success_measure,row.result,row.completed_at].map(function (v) { return String(v == null ? '' : v); }));
+          });
+          var sheet = XLSX.utils.aoa_to_sheet(records);
+          sheet['!cols'] = [16,20,24,55,14,48,55,24].map(function (wch) { return { wch: wch }; });
+          sheet['!autofilter'] = { ref: sheet['!ref'] };
+          var book = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(book,sheet,'Weekly actions');
+          XLSX.writeFile(book,'CORE-weekly-actions-' + today() + '.xlsx');
+        }).catch(function (error) { if (current()) toast(friendlyServerError(error),true); })
+          .finally(function () { if (current()) button.disabled = false; });
+      };
+      $('[data-action-copy]', host).onclick = function () {
+        if (!current()) return;
+        var selected = filtered();
+        var summary = 'CORE weekly actions | ' + statusInput.options[statusInput.selectedIndex].text + ' | ' + (owner || 'All owners') + '\n' +
+          selected.length + ' matching commitments\n' + selected.map(function (row) {
+            return [row.owner_name,row.next_action,'Due ' + fmtDate(row.due_date),row.completed_at ? 'Complete: ' + (row.result || '') : row.due_date && row.due_date < today() ? 'Overdue' : 'Outstanding'].filter(Boolean).join(' · ');
+          }).join('\n');
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(summary).then(function () { if (current()) toast('Summary copied.'); }, function () { if (current()) window.prompt('Copy summary:',summary); });
+        else window.prompt('Copy summary:',summary);
+      };
       var add = $('[data-add-action]', host);
       if (add) bindSave(add, 'create', { id: crypto.randomUUID() });
-      $all('[data-edit-action]', host).forEach(function (form) {
-        bindSave(form, 'edit', { id: form.dataset.editAction, version: form.dataset.version });
-      });
-      $all('[data-complete-action]', host).forEach(function (form) { bindSave(form, 'complete', { id: form.dataset.completeAction }); });
+      renderList();
     }).catch(function (error) {
       if (!current()) return;
       host.innerHTML = '<h3>Shared weekly actions</h3><p class="cx-note">' + esc(friendlyServerError(error)) + '</p><button type="button" class="cx-btn">Retry</button>';
