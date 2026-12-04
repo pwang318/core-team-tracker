@@ -10913,7 +10913,7 @@ function pfrCompactOverview(body,summaries,directorRows,newWarnings,agentPace){
   function reportButton(parent,entry){
     var button=document.createElement('button');button.type='button';button.className='lp-portfolio-topic-tile';
     button.dataset.portfolioTopic=String(entry.index);button.setAttribute('aria-expanded','false');
-    var label=document.createElement('b');label.textContent=entry.label;button.append(label);
+    var label=document.createElement('strong');label.textContent=entry.label;button.append(label);
     if(summaries[entry.label]){var meta=document.createElement('span');meta.textContent=summaries[entry.label];button.append(meta);}
     var arrow=document.createElement('span');arrow.className='pfr-arrow';arrow.textContent='›';arrow.setAttribute('aria-hidden','true');button.append(arrow);
     button.addEventListener('click',function(){
@@ -11906,7 +11906,7 @@ async function v33CancelSharedFaceTime(){var id=document.getElementById('v33FtId
     document.querySelectorAll('#view-portfolio .lp-portfolio-panel').forEach(p=>p.classList.remove('active'));
     const portfolioMode=['overview','actions','reports'].includes(name);
     const panel=document.getElementById('lp-portfolio-'+(portfolioMode?'overview':name));if(panel)panel.classList.add('active');
-    if(!btn && ['tier','ownership'].includes(name)){const reportButton=document.querySelector('#lpPortfolioTabs button:last-child');if(reportButton)reportButton.classList.add('active');}
+    if(['tier','ownership'].includes(name)){document.querySelectorAll('#lpPortfolioTabs button').forEach(b=>b.classList.remove('active'));const reportButton=document.querySelector('#lpPortfolioTabs button:last-child');if(reportButton)reportButton.classList.add('active');}
     if(portfolioMode){
       const body=document.getElementById('pfr-body');if(body)body.dataset.portfolioSection=name;
       if(body&&body._portfolioSwitch&&body._portfolioNav&&body.contains(body._portfolioNav))body._portfolioSwitch(name);
@@ -11970,7 +11970,7 @@ async function v33CancelSharedFaceTime(){var id=document.getElementById('v33FtId
     window.switchLeadsTab=function(tab,btn){
       if(tab==='growth'){
         openPortfolioReviewView(document.querySelector('.wb-Portfolio'));
-        setTimeout(()=>lpPortfolioTab('tier',document.querySelectorAll('#lpPortfolioTabs button')[1]),10);
+        setTimeout(()=>lpPortfolioTab('tier',null),10);
         return;
       }
       return oldSwitch.apply(this,arguments);
@@ -12962,7 +12962,7 @@ window.lpv2Route=function(route,btn){
         return;
       }
       if(route==='partner-growth'){
-        const pf=document.querySelector('.ct-nav-btn[data-route="portfolio"]');if(typeof lpv2Route==='function'&&pf){await lpv2Route('portfolio',pf);const tb=[...document.querySelectorAll('#lpPortfolioTabs button')].find(b=>/Tier Growth|Growth opportunities/i.test(b.textContent));if(tb)window.lpPortfolioTab('tier',tb);}
+        const pf=document.querySelector('.ct-nav-btn[data-route="portfolio"]');if(typeof lpv2Route==='function'&&pf){await lpv2Route('portfolio',pf);window.lpPortfolioTab('tier',null);}
         return;
         try{
           if(typeof ctHydrateSharedPowerBiSnapshot==='function')await ctHydrateSharedPowerBiSnapshot();
