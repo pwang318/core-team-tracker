@@ -22,9 +22,63 @@ jobs:
       - name: Shared library regression tests
         run: node scripts/test-library-loader.cjs
 
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: local-test-only
+      PGURL: postgres://postgres:local-test-only@127.0.0.1:5432/core_browser
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run database tests on synthetic data
+        run: |
+          createdb core_sql
+          psql -X -d core_sql -v ON_ERROR_STOP=1 -f scripts/sql/test-core-execution.sql
+          createdb core_browser
+          psql -X -d core_browser -v ON_ERROR_STOP=1 -f scripts/e2e/seed.sql
+      - name: Install browser test dependencies
+        run: npm ci --prefix scripts/e2e
+      - name: Install Chromium
+        run: npx --prefix scripts/e2e playwright install --with-deps chromium
+      - name: Run desktop and mobile browser regression
+        run: |
+          git fetch --depth=1 origin refs/heads/backup-pre-core-20261124
+          git show FETCH_HEAD:index.html > "$RUNNER_TEMP/baseline.html"
+          node scripts/e2e/mock-supabase.cjs &
+          adapter=$!
+          trap 'kill "$adapter"' EXIT
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:54321/__log > /dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:54321/__log > /dev/null
+          BASELINE_HTML="$RUNNER_TEMP/baseline.html" node scripts/e2e/core-e2e.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-browser-results
+          path: /tmp/core-e2e
+
   verify-deployment:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: validate
+    needs: [validate, regression]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -8,7 +8,9 @@ const http = require('node:http');
 const { Pool } = require('pg');
 
 const PORT = Number(process.argv[2] || 54321);
-const pool = new Pool({ connectionString: process.env.PGURL });
+const pgUrl = new URL(process.env.PGURL);
+if (!['127.0.0.1', 'localhost'].includes(pgUrl.hostname)) throw new Error('Use a disposable localhost test database');
+const pool = new Pool({ connectionString: pgUrl.href });
 const PASSWORD = process.env.TEST_PASSWORD || 'test-pass';
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 const log = [];
@@ -38,7 +40,8 @@ function buildWhere(params, args) {
     else if (['gte', 'lte', 'gt', 'lt'].includes(op)) { args.push(val); where.push(`${col} ${{ gte: '>=', lte: '<=', gt: '>', lt: '<' }[op]} $${args.length}`); }
     else if (op === 'in') { args.push(val.replace(/^\(|\)$/g, '').split(',').filter(Boolean)); where.push(`${col}::text = any($${args.length}::text[])`); }
     else if (op === 'is') { where.push(`${col} is ${val === 'null' ? 'null' : val === 'true' ? 'true' : 'false'}`); }
-    else if (op === 'like') { args.push(val.replace(/\*/g, '%')); where.push(`${col}::text like $${args.length}`); }
+    else if (op === 'not' && val === 'is.null') { where.push(col + ' is not null'); }
+    else if (op === 'like' || op === 'ilike') { args.push(val.replace(/\*/g, '%')); where.push(`${col}::text like $${args.length}`); }
     else throw Object.assign(new Error('unsupported op ' + op), { status: 400 });
   }
   return where.length ? ' where ' + where.join(' and ') : '';
@@ -71,7 +74,14 @@ async function handleRest(req, res, url) {
   try {
     if (path.startsWith('rpc/')) {
       const fn = path.slice(4); if (!IDENT.test(fn)) return send(res, 404, { message: 'no function' });
-      const keys = Object.keys(body || {}).filter(k => IDENT.test(k)); const args = keys.map(k => { const v = body[k]; return v !== null && typeof v === 'object' && !Array.isArray(v) || (Array.isArray(v) && v.some(x => typeof x === 'object')) ? JSON.stringify(v) : v; });
+      const keys = Object.keys(body || {}).filter(k => IDENT.test(k));
+      const args = keys.map(k => {
+        const value = body[k];
+        if (k === 'p_rows' || k === 'p_events' || (value !== null && typeof value === 'object' && !Array.isArray(value))) {
+          return JSON.stringify(value);
+        }
+        return value;
+      });
       const sql = `select public."${fn}"(${keys.map((k, i) => `"${k}" => $${i + 1}`).join(', ')}) as r`;
       const r = await withRole(c, cl => cl.query(sql, args));
       return send(res, 200, r.rows[0].r);
@@ -148,4 +158,4 @@ http.createServer((req, res) => {
   if (url.pathname.startsWith('/rest/v1/')) return handleRest(req, res, url);
   if (url.pathname.startsWith('/auth/v1/')) return handleAuth(req, res, url);
   send(res, 404, {});
-}).listen(PORT, () => console.log('mock supabase on ' + PORT));
+}).listen(PORT, '127.0.0.1', () => console.log('mock supabase on ' + PORT));
