@@ -42,7 +42,6 @@ jobs:
       PGUSER: postgres
       PGPASSWORD: local-test-only
       PGURL: postgres://postgres:local-test-only@127.0.0.1:5432/core_browser
-      E2E_OUT: ${{ runner.temp }}/core-e2e
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -75,7 +74,7 @@ jobs:
         if: always()
         with:
           name: synthetic-browser-results
-          path: ${{ env.E2E_OUT }}
+          path: /tmp/core-e2e
 
   verify-deployment:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
