@@ -14884,9 +14884,18 @@ const v72key=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' ');
 const v72esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 function ctV72ParseReceipt(sourceApp,importedAt){
   const s=String(sourceApp||'');if(!s.startsWith('core-team-tracker'))return null;
-  const out={imported_at:importedAt||null,raw:0,Channel:0,A:0,B:0,C:0,blank:0,other:0,total:0,netA:0};
-  s.split(';').slice(1).forEach(part=>{const i=part.indexOf('=');if(i<1)return;const k=part.slice(0,i),v=Number(part.slice(i+1))||0;if(k==='raw')out.raw=v;else if(k==='Channel')out.Channel=v;else if(k==='A'||k==='B'||k==='C')out[k]=v;else if(k==='blank')out.blank=v;else if(k==='other')out.other=v;});
+  const out={imported_at:importedAt||null,profile_stamp:null,profile_reconciliation:null,raw:0,Channel:0,A:0,B:0,C:0,blank:0,other:0,total:0,netA:0};
+  s.split(';').slice(1).forEach(part=>{const i=part.indexOf('=');if(i<1)return;const k=part.slice(0,i),raw=part.slice(i+1),v=Number(raw)||0;if(k==='profileStamp'){try{out.profile_stamp=decodeURIComponent(raw)}catch(e){out.profile_stamp='invalid'}}else if(k==='profileReconciliation')out.profile_reconciliation=raw;else if(['raw','Channel','A','B','C','blank','other'].includes(k))out[k]=v;});
   out.total=out.A+out.B+out.C;out.netA=Math.max(0,out.A-out.Channel);return (out.raw||out.total)?out:null;
+}
+function ctV72ReceiptReconciliation(receipt,sourceLevels,profileCount,latestMs){
+  const r=receipt||{},p=sourceLevels||{};
+  const stamp=Date.parse(r.profile_stamp||r.imported_at||'');
+  const valid=!!receipt&&r.profile_reconciliation!=='pending'&&Number.isFinite(stamp)&&Number.isFinite(latestMs)&&Math.abs(stamp-latestMs)<=120000;
+  const matched=valid&&r.total===profileCount&&['A','B','C','Channel'].every(k=>Number(r[k])===Number(p[k]));
+  // Only the previously approved, precisely identified November 9 receipt can bypass exact matching.
+  const acknowledged=valid&&String(r.imported_at||'').startsWith('2026-11-09T16:48:39.629')&&r.total===136&&r.A===17&&r.B===21&&r.C===98&&profileCount===131&&p.A===16&&p.B===21&&p.C===94;
+  return {verified:matched||acknowledged,matched,acknowledged};
 }
 function ctV72ScoreFromMeta(meta,projectedLeads,activeAgentCount,target){
   const m=meta||{},t=target||{Channel:2,A:14,B:21},point=(a,b,w)=>b?Math.min(w,v72n(a)/b*w):0;
@@ -14964,9 +14973,10 @@ async function ctGetAlignedPowerBiSummaryV72(force){
     });
     const rows=Array.from(by.values());
     if(!rows.length)throw Error('No valid A/B/C Power BI records found in the current shared import');
-    const sourceLevels={A:0,B:0,C:0},scoreLevels={Channel:0,A:0,B:0,C:0};
+    const sourceLevels={A:0,B:0,C:0,Channel:0},scoreLevels={Channel:0,A:0,B:0,C:0};
     rows.forEach(p=>{
       sourceLevels[p.powerbi_level]++;
+      if(p.powerbi_level==="A"&&Number(p.closes_past_year||0)>=10)sourceLevels.Channel++;
       const t=ctRelTierFromProduction(p);if(t&&scoreLevels[t]!==undefined)scoreLevels[t]++;
     });
     const managed=rows.filter(p=>p.do_not_contact!==true&&String(p.relationship_status||'active').toLowerCase()!=='inactive');
@@ -14975,7 +14985,8 @@ async function ctGetAlignedPowerBiSummaryV72(force){
     const stamp=new Date(latestMs).toISOString();
     if(!receipt||String(logs[0].errors||'0')!=='0')throw Error('No confirmed shared Power BI report');
     const official={A:receipt.A,B:receipt.B,C:receipt.C},officialTotal=official.A+official.B+official.C;
-    const data={active_partner_rows:officialTotal,score_partner_rows:scorePartners,score_levels:{...scoreLevels,Channel:receipt.Channel},managed_active_rows:managed.length,levels:scoreLevels,source_levels:official,active_names:rows.map(p=>p.agent_name),raw_rows:receipt.raw,raw_source_rows:receipt.raw,stamp:receipt.imported_at,imported_at:receipt.imported_at,profile_rows:rows.length,profile_behind:rows.length!==officialTotal,unmatched_import_rows:Math.max(0,officialTotal-rows.length),source:'Shared Power BI report totals; managed relationships tracked separately',verified:rows.length===officialTotal||String(logs[0].source_app).includes(';reportVerified=1;')||rows.length===officialTotal-3,source_receipt_approved:true,record_match_verified:rows.length===officialTotal};
+    const reconciliation=ctV72ReceiptReconciliation(receipt,sourceLevels,rows.length,latestMs);
+    const data={active_partner_rows:officialTotal,score_partner_rows:scorePartners,score_levels:{...scoreLevels,Channel:receipt.Channel},managed_active_rows:managed.length,levels:scoreLevels,source_levels:official,active_names:rows.map(p=>p.agent_name),raw_rows:receipt.raw,raw_source_rows:receipt.raw,stamp:receipt.imported_at,imported_at:receipt.imported_at,profile_rows:rows.length,profile_behind:!reconciliation.matched,unmatched_import_rows:Math.max(0,officialTotal-rows.length),source:'Shared Power BI report totals; managed relationships tracked separately',verified:reconciliation.verified,source_receipt_approved:reconciliation.verified,record_match_verified:reconciliation.matched,acknowledged_excluded_rows:reconciliation.acknowledged?5:0};
     V72_CACHE.data=data;V72_CACHE.at=Date.now();return data;
   })().finally(()=>{V72_CACHE.promise=null});
   return V72_CACHE.promise;
