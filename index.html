@@ -8715,7 +8715,7 @@ function renderDirectorView(){
   // ── Bulk spend editor — update several partners' verified monthly spend without opening each card ──
   var bulkHtml='<details style="background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:16px"><summary style="padding:12px 14px;font-weight:700;cursor:pointer">Edit partner spend · expand only when needed</summary>';
   bulkHtml+='<div style="padding:10px 14px;background:var(--bg);border-bottom:1px solid var(--border);font-size:11px;font-weight:700;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em">Quick spend update — verified monthly numbers, not Power BI estimates</div>';
-  bulkHtml+='<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>';
+  bulkHtml+='<div class="ct-comkt-scroll" tabindex="0" role="region" aria-label="Partner spend"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>';
   ["Partner","Platform","Agent Spend","Lender Spend","Zillow Total","Realtor.com Total"].forEach(function(h){
     bulkHtml+='<th style="text-align:left;padding:6px 14px;font-size:10px;font-weight:700;color:var(--text-3);text-transform:uppercase;border-bottom:1px solid var(--border-light)">'+h+'</th>';
   });
@@ -8732,7 +8732,7 @@ function renderDirectorView(){
     bulkHtml+='<td style="padding:6px 14px;border-bottom:1px solid var(--border-light);font-family:var(--font-mono);color:var(--text-3)">'+(bulkRealtorTotal!==null?"$"+bulkRealtorTotal.toLocaleString(undefined,{maximumFractionDigits:0}):"—")+'</td>';
     bulkHtml+='</tr>';
   });
-  bulkHtml+='</tbody></table></details>';
+  bulkHtml+='</tbody></table></div></details>';
 
   var html='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px;margin-bottom:16px">';
   var summaryRows=[];
@@ -8806,7 +8806,7 @@ function renderDirectorView(){
     var pb12Pct=pb12Goal>0?Math.round(pb_leads/pb12Goal*100):0;
     var pb12Color=pb12Pct>=80?"#2E7D6A":pb12Pct>=50?"#B87333":"#8B3A3A";
 
-    html+='<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--border);border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:6px">';
+    html+='<div class="ct-comkt-metrics" style="display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--border);border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:6px">';
     html+='<div style="background:var(--surface-2);padding:8px;text-align:center"><div style="font-size:9px;color:var(--text-3);text-transform:uppercase">MTD Leads</div><div style="font-size:18px;font-weight:800">'+lc.total+'</div><div style="font-size:9px;color:'+goalColor+'">'+(pace.fullPct===null?"—":pace.fullPct+"%")+' of full-month target</div></div>';
     html+='<div style="background:var(--surface-2);padding:8px;text-align:center"><div style="font-size:9px;color:var(--text-3);text-transform:uppercase">12mo Leads</div><div style="font-size:18px;font-weight:800">'+pb_leads+'</div><div style="font-size:9px;color:'+pb12Color+'">'+pb12Pct+'% of 12mo goal</div></div>';
     html+='<div style="background:var(--surface-2);padding:8px;text-align:center"><div style="font-size:9px;color:var(--text-3);text-transform:uppercase">12mo Closings</div><div style="font-size:18px;font-weight:800;color:#2E7D6A">'+pb_closed+'</div></div>';
@@ -8866,7 +8866,7 @@ function renderDirectorView(){
   html+='<div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 18px">';
   html+='<div style="font-size:15px;font-weight:800;margin-bottom:4px">This month at a glance</div>';
   html+='<div style="font-size:11px;color:var(--text-3);margin-bottom:12px">Monthly goal: one opportunity per $250 of lender spend; 80% minimum.</div>';
-  html+='<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px">';
+  html+='<div class="ct-comkt-metrics" style="display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px">';
   html+='<div style="background:var(--surface-2);border-radius:8px;padding:10px;text-align:center"><div style="font-size:9px;color:var(--text-3);text-transform:uppercase">Total spend</div><div style="font-size:18px;font-weight:800">$'+totalYourSpend.toLocaleString(undefined,{maximumFractionDigits:0})+'</div></div>';
   html+='<div style="background:var(--surface-2);border-radius:8px;padding:10px;text-align:center"><div style="font-size:9px;color:var(--text-3);text-transform:uppercase">MTD referred leads</div><div style="font-size:18px;font-weight:800">'+(window.ctCoMktFeed?.current===false?'—':totalLeads)+'</div></div>';
   html+='<div style="background:var(--surface-2);border-radius:8px;padding:10px;text-align:center"><div style="font-size:9px;color:var(--text-3);text-transform:uppercase">12mo closings</div><div style="font-size:18px;font-weight:800">'+totalClosed12+'</div></div>';
@@ -8874,7 +8874,7 @@ function renderDirectorView(){
   html+='<div style="background:var(--surface-2);border-radius:8px;padding:10px;text-align:center"><div style="font-size:9px;color:var(--text-3);text-transform:uppercase">MTD pace</div><div style="font-size:18px;font-weight:800;color:'+overallColor+'">'+overallPct+(overallPct==='—'?'':'%')+'</div></div>';
   html+='</div>';
 
-  html+='<table style="width:100%;border-collapse:collapse;font-size:12px">';
+  html+='<div class="ct-comkt-scroll" tabindex="0" role="region" aria-label="Co-marketing results"><table style="width:100%;border-collapse:collapse;font-size:12px">';
   html+='<thead><tr>';
   ["Partner","Platform","Our spend/mo","Lead goal/mo","Leads this month","Closings (12 mo)","Cost to acquire","Status"].forEach(function(h){
     html+='<th style="background:var(--bg);padding:8px 10px;text-align:left;font-size:10px;font-weight:700;color:var(--text-3);text-transform:uppercase;border-bottom:1px solid var(--border)">'+h+'</th>';
@@ -8892,7 +8892,7 @@ function renderDirectorView(){
     html+='<td style="padding:9px 10px;border-bottom:1px solid var(--border);color:'+r.color+';font-weight:600">'+r.status+'</td>';
     html+='</tr>';
   });
-  html+='</tbody></table><div style="font-size:11px;color:var(--text-3);margin-top:8px">Click a partner to open its details below.</div></div>';
+  html+='</tbody></table></div><div style="font-size:11px;color:var(--text-3);margin-top:8px">Click a partner to open its details below.</div></div>';
   el.innerHTML=html+'<details id="ct-comkt-partner-details"><summary style="font-size:13px;font-weight:700;margin:14px 0;cursor:pointer">Partner details</summary>'+cardsHtml+'</details>'+
     '<details style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-top:8px"><summary style="cursor:pointer;font-weight:800;font-size:13px">Update spend and lead data</summary><div style="margin-top:12px">'+csvHtml+bulkHtml+'</div></details>';
 }
@@ -14584,15 +14584,36 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 })();
 </script>
 <!-- Velocify ownership safety: source records are retained pending Velocify confirmation. Never silently remove a disputed application row or reassign its original LP. -->
-<script defer src="./ui/director-only-warnings.js?v=20261110"></script><script defer src="./core/core-logic.js?v=20261203-single-load"></script><script defer src="./core/core-app.js?v=20261204-workflow-history"></script><style id="ct-three-section-mobile-cleanup">
+<script defer src="./ui/director-only-warnings.js?v=20261110"></script><script defer src="./core/core-logic.js?v=20261203-single-load"></script><script defer src="./core/core-app.js?v=20261204-mobile-layout"></script><style id="ct-three-section-mobile-cleanup">
 .who-bar .ct-nav-btn[data-route="portfolio"] .ct-nav-icon,.who-bar .ct-nav-btn[data-route="core-command"] .ct-nav-icon,.who-bar .ct-nav-btn[data-route="core-plan"] .ct-nav-icon{display:none!important}
-@media(max-width:900px){
-.who-bar{flex-wrap:wrap!important;overflow-x:visible!important;overflow-y:visible!important;white-space:normal!important;align-items:stretch!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important}
+@media(max-width:980px){
+.who-bar{flex-direction:row!important;flex-wrap:wrap!important;overflow-x:visible!important;overflow-y:visible!important;white-space:normal!important;align-items:stretch!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important}
 .who-bar .ct-nav-btn{min-width:0!important;max-width:100%!important;white-space:normal!important;line-height:1.2!important;justify-content:center!important;text-align:center!important;padding:9px 7px!important;font-size:12px!important;flex:0 1 auto!important}
 .who-bar .ct-nav-btn[data-route="portfolio"],.who-bar .ct-nav-btn[data-route="core-command"],.who-bar .ct-nav-btn[data-route="core-plan"]{flex:1 1 calc((100% - 16px)/3)!important;min-height:44px!important;width:auto!important}
 #lpPortfolioTabs,#view-core-command .cx-tabs,#view-core-plan .cx-tabs,#view-production-manager .cx-tabs{display:flex!important;flex-wrap:wrap!important;gap:6px!important;overflow:visible!important;white-space:normal!important}
 #lpPortfolioTabs button,#view-core-command .cx-tab,#view-core-plan .cx-tab,#view-production-manager .cx-tab{flex:1 1 auto!important;min-width:0!important;white-space:normal!important;min-height:40px!important;font-size:12px!important}
 #view-portfolio,#view-core-command,#view-core-plan,#view-production-manager{min-width:0!important;max-width:100%!important}
+}
+#view-co-marketing .ct-comkt-scroll{overflow-x:auto;max-width:100%}
+@media(max-width:980px){
+.app{--tracker-gutter:16px;padding-inline:var(--tracker-gutter)!important}
+.app-header{margin-inline:calc(-1 * var(--tracker-gutter))!important;padding-inline:var(--tracker-gutter)!important;height:auto!important}
+}
+@media(max-width:620px){
+.app{--tracker-gutter:12px}
+.who-bar{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px!important}
+.who-bar > .ct-nav-section{display:contents}
+.who-bar > .ct-nav-section:first-child .ct-nav-btn{grid-column:span 3}
+.who-bar .ct-nav-btn[data-lp]{grid-column:span 2}
+.who-bar [data-dot-legend]{grid-column:1/-1;border-top:1px solid var(--ct-line);padding-top:6px!important}
+.who-bar .ct-nav-btn{width:100%!important;min-height:44px!important}
+.who-bar .ct-nav-btn[data-lp] .cx-due-dot{margin-left:2px}
+.who-bar [data-route="core-scorecard"],.who-bar .ct-nav-more{grid-column:span 3;min-width:0}
+.who-bar .ct-nav-more[open]{grid-column:1/-1}
+.who-bar .ct-nav-more-content .ct-nav-section{display:block;min-width:0}
+.who-bar .ct-nav-more-content .ct-nav-label{display:block}
+#view-co-marketing .ct-comkt-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+#view-co-marketing .ct-comkt-scroll table{min-width:540px}
 }
 </style><script id="ct-three-section-nav-labels">
 (function(){function simplify(){var names={'portfolio':'Portfolio','core-command':'Production','core-plan':'Growth Plan'};Object.keys(names).forEach(function(route){var b=document.querySelector('.who-bar [data-route="'+route+'"]');if(!b)return;var label=b.querySelector('span:last-child');if(label&&label.textContent!==names[route])label.textContent=names[route];});}function start(){var nav=document.querySelector('.who-bar');if(!nav)return;simplify();new MutationObserver(simplify).observe(nav,{childList:true,subtree:true});}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();})();

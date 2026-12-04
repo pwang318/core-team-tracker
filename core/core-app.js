@@ -222,7 +222,7 @@
   function injectShell() {
     installClientCallScripts();
     if (!$('link[data-core-css]')) {
-      var link = document.createElement('link'); link.rel = 'stylesheet'; link.href = './core/core-app.css?v=20261201worklists-top'; link.setAttribute('data-core-css', '1');
+      var link = document.createElement('link'); link.rel = 'stylesheet'; link.href = './core/core-app.css?v=20261204-mobile-layout'; link.setAttribute('data-core-css', '1');
       document.head.appendChild(link);
     }
     var sections = $all('.ct-nav-section');
@@ -263,7 +263,7 @@
     if (lpSec && !$('[data-dot-legend]', lpSec)) {
       var legend = document.createElement('div'); legend.setAttribute('data-dot-legend', '1');
       legend.style.cssText = 'font-size:10.5px;color:#7a8b97;padding:2px 14px 6px;display:flex;align-items:center;gap:6px';
-      legend.innerHTML = '<span class="cx-due-dot" style="margin-left:0"></span><span>= scorecard not entered this week</span>';
+      legend.innerHTML = '<span class="cx-due-dot" style="margin-left:0"></span><span>Scorecard due this week</span>';
       var lbl = lpSec.querySelector('.ct-nav-label'); if (lbl) lbl.after(legend); else lpSec.insertBefore(legend, lpSec.firstChild);
     }
     if (lpSec && !$('[data-route="core-scorecard"]')) {

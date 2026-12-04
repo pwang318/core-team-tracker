@@ -118,8 +118,8 @@ async function nav(page, route) {
   }
 }
 async function noHorizontalOverflow(page) {
-  const w = await page.evaluate(() => { const v = document.querySelector('.view.active'); return v ? { sw: v.scrollWidth, cw: v.clientWidth, vw: window.innerWidth } : null; });
-  assert.ok(w && w.sw <= w.vw + 2, 'horizontal overflow: ' + JSON.stringify(w));
+  const w = await page.evaluate(() => { const v = document.querySelector('.view.active'); return v ? { sw: v.scrollWidth, cw: v.clientWidth, vw: document.documentElement.clientWidth, pageWidth: document.documentElement.scrollWidth } : null; });
+  assert.ok(w && w.sw <= w.vw + 2 && w.pageWidth <= w.vw + 2, 'horizontal overflow: ' + JSON.stringify(w));
 }
 async function openTask(page, id) {
   await page.evaluate(id => document.querySelector('[data-open-task="' + id + '"]').click(), id);
@@ -396,9 +396,9 @@ const taskId = async (loan, type) => (await db('select id from core_tasks where 
       await pm.click('#ctAmandaMetricDetail [data-v72-close]');
     });
 
-    for (const label of ['iPhone 13', 'Pixel 7']) {
+    for (const label of ['iPhone 13', 'Pixel 7', '320px phone']) {
       await step(label + ' opens assigned Tuesday work, the call drawer, and management views without overflow', async () => {
-        const mobile = await visit(devices[label]);
+        const mobile = await visit(devices[label] || { ...devices['iPhone 13'], viewport: { width: 320, height: 700 } });
         const page = mobile.page;
         await openLp(page, 'Karen');
         await noHorizontalOverflow(page);
@@ -413,6 +413,15 @@ const taskId = async (loan, type) => (await db('select id from core_tasks where 
           await page.locator('#view-' + route + '.active').waitFor();
           await noHorizontalOverflow(page);
         }
+        await page.locator('#view-core-plan [data-plan-details] > summary').click();
+        await noHorizontalOverflow(page);
+        await page.locator('#ctMoreTools > summary').click();
+        await noHorizontalOverflow(page);
+        await nav(page, 'co-marketing');
+        const results = page.getByRole('region', { name: 'Co-marketing results' });
+        await results.waitFor();
+        assert.ok(await results.evaluate(el => el.scrollWidth > el.clientWidth), 'wide table scrolls within its own region');
+        await noHorizontalOverflow(page);
         assert.deepEqual(coreErrors(mobile.errs), []);
       });
     }
