@@ -5545,6 +5545,8 @@ function ensureChartJs(){
 
 async function handleUpload(input){
   var file=input.files[0];if(!file)return;
+  if(window.__ctPowerBiImporting)return;
+  window.__ctPowerBiImporting=true;
   input.value="";
   var res=document.getElementById("upload-result");res.textContent="Reading...";res.style.color="";
   try{
@@ -5593,6 +5595,8 @@ async function handleUpload(input){
       });
       pbSnapshot.active_partner_rows=Number(pbSnapshot.levels.A||0)+Number(pbSnapshot.levels.B||0)+Number(pbSnapshot.levels.C||0);
       try{localStorage.setItem("ct_powerbi_snapshot_v1",JSON.stringify(pbSnapshot));window.CT_POWERBI_SNAPSHOT=pbSnapshot;}catch(snapshotErr){window.CT_POWERBI_SNAPSHOT=pbSnapshot;}
+      var excluded=rows.filter(function(row){return ctExcludedFromActiveAgentRoster(row["Agent"]);});
+      pbSnapshot.excluded_profiles=excluded.map(function(row){return {name:String(row["Agent"]||"").trim(),level:String(row["Level"]||"").trim().toUpperCase()};});
       rows=rows.filter(function(row){return !ctExcludedFromActiveAgentRoster(row["Agent"]);});
       var up=[],added=0,updated=0,flagged=0;
       // Refresh the shared removed/inactive roster BEFORE processing Power BI. Otherwise a row
@@ -5686,7 +5690,7 @@ async function handleUpload(input){
       // Previously the UI said "Done" before agent_profiles had been stamped with the new
       // Power BI import timestamp. Portfolio Review could therefore still show 0* immediately
       // after a successful upload even though the slower profile sync was still running.
-      var agentRows=up.map(function(u){return{agent_name:u[0],level:u[1]||"C",lp:u[2]||"Unassigned",priority:u[7]||false,added:false,closed_past_year:u[8]||0};});
+      var agentRows=up.map(function(u){return{agent_name:u[0],level:u[1]||"C",closed_past_year:u[8]||0};});
       res.style.color="";
       res.textContent="Syncing current Power BI population to Portfolio Review...";
       var assignmentSyncOk=true;
@@ -5702,6 +5706,7 @@ async function handleUpload(input){
       // This is the authoritative Portfolio baseline sync. Do not report completion until it
       // finishes, because it writes powerbi_last_seen_at / powerbi_level as well as production,
       // tier and 90-day Active Partner status.
+      if(!assignmentSyncOk)throw new Error("Assignment production sync failed; retry upload before publishing a receipt.");
       var profileSyncResult=await window.lpSyncAgentProfilesFromUpload(rows);
       if(typeof window.ctInvalidateLivePowerBi==='function')window.ctInvalidateLivePowerBi();
       var livePbSummary=null;
@@ -5730,10 +5735,11 @@ async function handleUpload(input){
 
       res.style.color="#43A047";
       var pbActiveImported=Number(pbSnapshot.levels.A||0)+Number(pbSnapshot.levels.B||0)+Number(pbSnapshot.levels.C||0);
-      res.textContent="Done — "+pbActiveImported+" Power BI Active Agents ("+pbSnapshot.levels.A+" A · "+pbSnapshot.levels.B+" B · "+pbSnapshot.levels.C+" C) from "+pbSnapshot.raw_rows+" named uploaded rows"+(pbSnapshot.duplicate_rows_ignored?" · "+pbSnapshot.duplicate_rows_ignored+" duplicate row"+(pbSnapshot.duplicate_rows_ignored===1?"":"s")+" merged":"")+" · Active Prequals: "+pbSnapshot.active_prequals_total+" across "+pbSnapshot.active_prequals_agents+" agents · Active Pipeline: "+pbSnapshot.active_pipeline_total+" across "+pbSnapshot.active_pipeline_agents+" agents · 12mo closings: "+pbSnapshot.closed_12mo_total+". "+(profileSyncResult&&profileSyncResult.verified?profileSyncResult.verified+" shared profiles verified ✓":"Shared profiles verified ✓")+(assignmentSyncOk?"":" · assignment sync needs review");
+      res.textContent=(livePbSummary&&livePbSummary.verified?"Done — ":"Report uploaded; profile reconciliation required — ")+pbActiveImported+" Power BI Active Agents ("+pbSnapshot.levels.A+" A · "+pbSnapshot.levels.B+" B · "+pbSnapshot.levels.C+" C) from "+pbSnapshot.raw_rows+" named uploaded rows"+(pbSnapshot.duplicate_rows_ignored?" · "+pbSnapshot.duplicate_rows_ignored+" duplicate row"+(pbSnapshot.duplicate_rows_ignored===1?"":"s")+" merged":"")+" · Active Prequals: "+pbSnapshot.active_prequals_total+" across "+pbSnapshot.active_prequals_agents+" agents · Active Pipeline: "+pbSnapshot.active_pipeline_total+" across "+pbSnapshot.active_pipeline_agents+" agents · 12mo closings: "+pbSnapshot.closed_12mo_total+". "+(profileSyncResult&&profileSyncResult.verified?profileSyncResult.verified+" shared profiles verified ✓":"Shared profiles verified ✓")+(assignmentSyncOk?"":" · assignment sync needs review");
       try{var hubPb=document.getElementById("lpv3-pb-status");if(hubPb)hubPb.textContent="Current Power BI: "+pbActiveImported+" active agents · "+pbSnapshot.levels.A+" A · "+pbSnapshot.levels.B+" B · "+pbSnapshot.levels.C+" C · "+pbSnapshot.active_prequals_total+" active prequals · "+pbSnapshot.active_pipeline_total+" active pipeline · shared profiles verified just now";}catch(e){}
       try{if(typeof window.ctV55RefreshTeamSnapshot==="function")await window.ctV55RefreshTeamSnapshot();else if(typeof window.lpv2RenderSnapshot==="function")await window.lpv2RenderSnapshot();}catch(e){console.warn("Team Snapshot refresh after Power BI upload",e)}
   }catch(err){res.style.color="#E53935";res.textContent="Error: "+(err&&err.message?err.message:String(err));}
+  finally{window.__ctPowerBiImporting=false;refreshLpSharedData("poll");}
 }
 
 var VELOCIFY_SEED={"JOHN BRUNNER":{"total":1,"mtd":0,"wtd":0},"ANNIE MORENO":{"total":4,"mtd":3,"wtd":2},"CELINE WILLIAMS":{"total":1,"mtd":0,"wtd":0},"BRANDON THOMPSON":{"total":1,"mtd":0,"wtd":0},"LUIS GIL":{"total":1,"mtd":1,"wtd":0},"CHRIS REED":{"total":3,"mtd":3,"wtd":0},"HYPATIA ESPINAL":{"total":1,"mtd":1,"wtd":0},"KRISTINA MURPHY":{"total":1,"mtd":1,"wtd":0},"JAIDEN BALLAH":{"total":1,"mtd":1,"wtd":0},"MEGAN LYNCH":{"total":1,"mtd":1,"wtd":0},"TODD STONE":{"total":8,"mtd":8,"wtd":4},"OSCAR MARTINEZ":{"total":2,"mtd":2,"wtd":0},"DONALD PAYNE JR":{"total":1,"mtd":1,"wtd":0},"YVETTA HARRISON":{"total":1,"mtd":1,"wtd":0},"ROSALIA PABLO":{"total":2,"mtd":2,"wtd":0},"SAHAR SHALASH":{"total":1,"mtd":1,"wtd":0},"BRIAN ZINN":{"total":1,"mtd":1,"wtd":0},"BRANDON MCCLENDON":{"total":1,"mtd":1,"wtd":0},"PAIGE LUDWIG":{"total":1,"mtd":1,"wtd":0},"TATIANA GRIGORITA":{"total":1,"mtd":1,"wtd":0},"CLAUDIA CHUECO":{"total":1,"mtd":1,"wtd":0},"TOM NEWMAN":{"total":1,"mtd":1,"wtd":0},"KISHMA JAMES":{"total":1,"mtd":1,"wtd":1},"TIMOTHY OLIVER":{"total":1,"mtd":1,"wtd":1},"HEATHER EMMERT":{"total":1,"mtd":1,"wtd":1},"LEXIS GRANDY":{"total":1,"mtd":1,"wtd":1}};
@@ -6447,21 +6453,26 @@ document.addEventListener("visibilitychange",function(){
 // LP uploads the authoritative Power BI profile snapshot. All trackers read the same shared
 // Supabase tables. Realtime pushes refresh immediately when publication is enabled; a 60-second
 // shared-table poll covers missed events and environments where a table is not in the publication.
-var _sharedRealtimeTimer=null,_sharedPollTimer=null;
+var _sharedRealtimeTimer=null,_sharedPollTimer=null,_sharedRunning=false,_sharedDirty=new Set();
 async function refreshLpSharedData(source){
-  if(userTyping||editingLpContact)return;
+  _sharedDirty.add(source);
+  if(userTyping||editingLpContact||_sharedRunning||window.__ctPowerBiImporting)return;
   clearTimeout(_sharedRealtimeTimer);
   _sharedRealtimeTimer=setTimeout(async function(){
+    if(userTyping||editingLpContact||_sharedRunning||window.__ctPowerBiImporting)return;
+    _sharedRunning=true;
+    var sources=new Set(_sharedDirty);_sharedDirty.clear();
+    var has=function(name){return sources.has(name)};
     try{
-      var poll=source==="poll",allActivity=poll||["call_logs","lp_flags","amanda_activities","rm_lp_flags","rm_followups","break_breads"].indexOf(source)>=0;
+      var poll=has("poll"),allActivity=poll||["call_logs","lp_flags","amanda_activities","rm_lp_flags","rm_followups","break_breads","lp_scorecards","core_tasks"].some(has);
       // A completed Power BI import changes the entire roster, not only the dashboard.
       // Clear all derived summaries on import-log events and on the 60-second fallback poll.
-      if(source==="agent_profiles"||source==="powerbi_import_log"||poll){
-        contactCache={};loadAgents();
+      if(has("agent_profiles")||has("powerbi_import_log")||poll){
+        contactCache={};
         if(typeof window.ctInvalidateLivePowerBi==="function")window.ctInvalidateLivePowerBi();
         if(typeof window.ctHydrateSharedPowerBiSnapshot==="function")await window.ctHydrateSharedPowerBiSnapshot().catch(function(e){ctPowerBiWarning('Some sections could not refresh: '+(e&&e.message||'Request failed'));console.warn('LP shared section refresh failed',e);});
       }
-      if(source==="agent_assignments"||source==="powerbi_import_log"||poll)await loadAgentAssignments().catch(function(e){ctPowerBiWarning('Some sections could not refresh: '+(e&&e.message||'Request failed'));console.warn('LP shared section refresh failed',e);});
+      if(has("agent_assignments")||has("agent_profiles")||has("powerbi_import_log")||poll)await loadAgentAssignments().catch(function(e){ctPowerBiWarning('Some sections could not refresh: '+(e&&e.message||'Request failed'));console.warn('LP shared section refresh failed',e);});
       if(allActivity){
         await Promise.all([
           loadCallLogs().catch(function(e){ctPowerBiWarning('Some sections could not refresh: '+(e&&e.message||'Request failed'));console.warn('LP shared section refresh failed',e);}),
@@ -6474,7 +6485,7 @@ async function refreshLpSharedData(source){
       var snapshotView=document.getElementById("view-snapshot");
       if(snapshotView&&snapshotView.classList.contains("active")&&typeof window.lpLoadSnapshotFresh==="function"){
         await window.lpLoadSnapshotFresh({force:true}).catch(function(e){ctPowerBiWarning('Some sections could not refresh: '+(e&&e.message||'Request failed'));console.warn('LP shared section refresh failed',e);});
-      }else if(!poll&&["Gavin","Karen","Osgood","Jordan","Said","Isaak"].indexOf(currentUser)>=0&&Object.keys(pendingNote).length===0){
+      }else if(["Gavin","Karen","Osgood","Jordan","Said","Isaak"].indexOf(currentUser)>=0&&Object.keys(pendingNote).length===0){
         renderLP(currentUser);
       }
       // Re-query the Partner Growth page after every new import (and on polling).
@@ -6486,13 +6497,15 @@ async function refreshLpSharedData(source){
       if(pfr&&pfr.classList.contains("active")&&typeof window.pfrLoad==="function")window.pfrLoad().catch(function(e){ctPowerBiWarning('Some sections could not refresh: '+(e&&e.message||'Request failed'));console.warn('LP shared section refresh failed',e);});
       var pm=document.getElementById("view-production-manager");
       if(pm&&pm.classList.contains("active")&&typeof window.pmLoad==="function")window.pmLoad(true).catch(function(e){ctPowerBiWarning('Some sections could not refresh: '+(e&&e.message||'Request failed'));console.warn('LP shared section refresh failed',e);});
-      if((source==="lp_flags"||source==="rm_lp_flags"||source==="call_logs"||poll)&&typeof window.ctLoadNotifications==="function")window.ctLoadNotifications();
+      if((has("lp_flags")||has("rm_lp_flags")||has("call_logs")||poll)&&typeof window.ctLoadNotifications==="function")window.ctLoadNotifications();
+      if((poll||has("core_tasks")||has("core_loans")||has("core_import_runs"))&&window.CoreApp&&typeof window.CoreApp.reload==="function"&&document.querySelector("#view-core-command.active,#view-core-plan.active"))await window.CoreApp.reload();
     }catch(e){ctPowerBiWarning("Cross-tracker shared-data refresh failed: "+(e&&e.message||"Request failed"));console.warn("Cross-tracker shared-data refresh failed:",e);}
+    finally{_sharedRunning=false;if(_sharedDirty.size)refreshLpSharedData("queued");}
   },180);
 }
 function startSharedDataPolling(){
   if(_sharedPollTimer)return;
-  _sharedPollTimer=setInterval(function(){if(!document.hidden)refreshLpSharedData("poll")},60000);
+  _sharedPollTimer=setInterval(function(){if(!document.hidden)refreshLpSharedData("poll")},30000);
 }
 function initRealtimeSync(){
   if(typeof window.supabase==="undefined"||!window.supabase.createClient){
@@ -6502,12 +6515,12 @@ function initRealtimeSync(){
   }
   try{
     var rtClient=window.supabase.createClient(SB_URL,SB_KEY),ch=rtClient.channel("core-team-shared-changes");
-    ["agent_profiles","agent_assignments","lp_flags","rm_lp_flags","call_logs","amanda_activities","rm_followups","break_breads","tier_migrations","health_snapshots","lp_scorecards","powerbi_import_log"].forEach(function(table){
+    ["agent_profiles","agent_assignments","lp_flags","rm_lp_flags","call_logs","amanda_activities","rm_followups","break_breads","tier_migrations","health_snapshots","lp_scorecards","powerbi_import_log","partner_directory"].forEach(function(table){
       ch=ch.on("postgres_changes",{event:"*",schema:"public",table:table},function(){refreshLpSharedData(table);});
     });
     ch.subscribe(function(status){
       if(status==="SUBSCRIBED"){window._coreTeamRealtimeSubscribed=true;console.log("Realtime: LP tracker connected to shared RM/LP/Director tables.");}
-      else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED"){window._coreTeamRealtimeSubscribed=false;console.warn("Realtime: shared-table push unavailable ("+status+"); 60-second polling remains active.");}
+      else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED"){window._coreTeamRealtimeSubscribed=false;console.warn("Realtime: shared-table push unavailable ("+status+"); 30-second polling remains active.");}
     });
     window._coreTeamRealtimeClient=rtClient;window._coreTeamRealtimeChannel=ch;
   }catch(e){window._coreTeamRealtimeSubscribed=false;console.warn("Realtime setup failed; shared-data polling remains active:",e.message);}
@@ -6515,6 +6528,8 @@ function initRealtimeSync(){
 startSharedDataPolling();
 initRealtimeSync();
 document.addEventListener("visibilitychange",function(){if(!document.hidden)refreshLpSharedData("poll")});
+window.addEventListener("focus",()=>refreshLpSharedData("poll"));
+document.addEventListener("focusout",()=>{if(_sharedDirty.size)setTimeout(()=>refreshLpSharedData("queued"),300)});
 /* realtime dashboard auto-repaint retired for stability */
 loadAgents();
 // Ownership is useful, but it no longer competes with the first connection/data paint.
@@ -10184,17 +10199,7 @@ async function lpSyncAgentProfilesFromUpload(rows){
     }catch(e){console.warn("Tier migration log failed (non-critical):",e.message);}
   }
 
-  // Import audit log — additive table (see SAFE_DATABASE_MIGRATIONS.sql). Records what this
-  // import actually did so a management view can show import history without guessing from
-  // side effects. Best-effort: a failure here never blocks or rolls back the import itself.
-  try{
-    await sbFetch("POST","powerbi_import_log",{
-      imported_at:new Date().toISOString(),source_app:(typeof window.ctV83SummarySourceApp==='function'?window.ctV83SummarySourceApp(window.CT_POWERBI_SNAPSHOT||null):'core-team-tracker'),
-      rows_processed:rows.length,matched:toUpdate.length,created:created,updated:synced,
-      skipped:rows.length-toUpdate.length-toInsert.length,errors:failed,
-      tier_changes:tierChanges.length,became_active:activeChanges.becameActive,became_inactive:activeChanges.becameInactive
-    });
-  }catch(e){console.warn("Import audit log failed (non-critical — table may not exist yet, see SAFE_DATABASE_MIGRATIONS.sql):",e.message);}
+  // The durable receipt publisher validates the profile population and writes the supported schema.
   return{stamp:powerBiImportStamp,synced:toUpdate.length,created:toInsert.length,failed:0,verified:toUpdate.length+toInsert.length};
 }
 window.lpSyncAgentProfilesFromUpload=lpSyncAgentProfilesFromUpload;
@@ -14944,7 +14949,7 @@ function ctV72ParseReceipt(sourceApp,importedAt){
 function ctV72ReceiptReconciliation(receipt,sourceLevels,profileCount,latestMs){
   const r=receipt||{},p=sourceLevels||{};
   const stamp=Date.parse(r.profile_stamp||r.imported_at||'');
-  const valid=!!receipt&&r.profile_reconciliation!=='pending'&&Number.isFinite(stamp)&&Number.isFinite(latestMs)&&Math.abs(stamp-latestMs)<=120000;
+  const valid=!!receipt&&r.profile_reconciliation!=='pending'&&Number.isFinite(stamp)&&Number.isFinite(latestMs)&&Math.abs(stamp-latestMs)<1000;
   const matched=valid&&r.total===profileCount&&['A','B','C','Channel'].every(k=>Number(r[k])===Number(p[k]));
   // Only the previously approved, precisely identified November 9 receipt can bypass exact matching.
   const acknowledged=valid&&String(r.imported_at||'').startsWith('2026-11-09T16:48:39.629')&&r.total===136&&r.A===17&&r.B===21&&r.C===98&&profileCount===131&&p.A===16&&p.B===21&&p.C===94;
@@ -15019,7 +15024,7 @@ async function ctGetAlignedPowerBiSummaryV72(force){
     const by=new Map();
     profiles.forEach(p=>{
       const ms=Date.parse(p&&p.powerbi_last_seen_at||''),k=v72key(p&&p.agent_name);
-      if(!k||!Number.isFinite(ms)||Math.abs(ms-latestMs)>=120000)return;
+      if(!k||!Number.isFinite(ms)||Math.abs(ms-latestMs)>=1000)return;
       let lv=String(p.powerbi_level||'').trim().toUpperCase();
       if(!['A','B','C'].includes(lv))return;
       if(!by.has(k))by.set(k,Object.assign({},p,{powerbi_level:lv}));
@@ -15154,7 +15159,7 @@ if(typeof priorFresh==='function'&&!priorFresh.__danielRmV73){
   const wrappedFresh=async function(){const result=await priorFresh.apply(this,arguments);await new Promise(resolve=>setTimeout(resolve,80));if(typeof window.ctRenderAmandaSnapshot==='function')await window.ctRenderAmandaSnapshot();return result};
   wrappedFresh.__danielRmV73=true;window.refreshSnapshotFresh=wrappedFresh;
 }
-async function v72Refresh(){try{window.ctInvalidateLivePowerBi();await ctGetAlignedPowerBiSummaryV72(true);if(document.getElementById('ct-amanda-snapshot'))await ctRenderAmandaSnapshotV72();if(typeof window.renderGrowthScoreboard==='function'&&document.getElementById('d-growth-scoreboard'))await Promise.resolve(window.renderGrowthScoreboard())}catch(e){console.warn('v72 RM/Power BI alignment refresh',e)}}
+async function v72Refresh(){if(window.__ctPowerBiImporting)return;try{window.ctInvalidateLivePowerBi();await ctGetAlignedPowerBiSummaryV72(true);if(document.getElementById('ct-amanda-snapshot'))await ctRenderAmandaSnapshotV72();if(typeof window.renderGrowthScoreboard==='function'&&document.getElementById('d-growth-scoreboard'))await Promise.resolve(window.renderGrowthScoreboard())}catch(e){console.warn('v72 RM/Power BI alignment refresh',e)}}
 window.addEventListener&&window.addEventListener('focus',()=>setTimeout(v72Refresh,40));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)v72Refresh()});setInterval(()=>{if(!document.hidden&&(document.getElementById('ct-amanda-snapshot')||document.getElementById('d-growth-scoreboard')))v72Refresh()},30000);if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(v72Refresh,900),{once:true});else setTimeout(v72Refresh,500);
 })();
@@ -15190,7 +15195,7 @@ function ctV79SnapshotCounts(snapshot){const s=snapshot||{},l=s.levels||{};retur
 async function ctV79PublishPowerBiReceipt(snapshot,profileResult){
   const s=snapshot||window.CT_POWERBI_SNAPSHOT||null;if(!s)return null;
   const counts=ctV79SnapshotCounts(s),profileStamp=String(profileResult&&profileResult.stamp||s.imported_at||new Date().toISOString());
-  const source=window.ctV83SummarySourceApp(s)+';profileStamp='+encodeURIComponent(profileStamp);
+  const source=window.ctV83SummarySourceApp(s)+';profileStamp='+encodeURIComponent(profileStamp)+';duplicateRows='+Number(s.duplicate_rows_ignored||0)+';verifiedProfiles='+Number(profileResult?.verified||0)+';excludedProfiles='+encodeURIComponent(JSON.stringify(s.excluded_profiles||[]));
   const body={imported_at:profileStamp,source_app:source,rows_processed:Number(s.unique_rows||s.raw_rows||0),errors:0};
   await sbFetch('POST','powerbi_import_log',body);
   const rows=await sbFetch('GET','powerbi_import_log?select=imported_at,source_app,rows_processed,errors&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1');
@@ -15203,8 +15208,9 @@ window.ctV79PublishPowerBiReceipt=ctV79PublishPowerBiReceipt;
 const prior=window.lpSyncAgentProfilesFromUpload;
 if(typeof prior==='function'&&!prior.__ctV79Wrapped){
   const wrapped=async function(rows){
+    const snapshot=window.CT_POWERBI_SNAPSHOT||null;
     const result=await prior(rows);
-    try{result.receipt=await ctV79PublishPowerBiReceipt(window.CT_POWERBI_SNAPSHOT||null,result)}catch(e){result.receipt_error=String(e&&e.message||e);console.warn('Power BI shared receipt needs attention:',e);try{localStorage.setItem('ct_powerbi_sync_ping_v1',JSON.stringify({stamp:result&&result.stamp||new Date().toISOString(),profiles_verified:true,receipt_error:result.receipt_error}))}catch(ignore){}throw new Error('Power BI profiles saved, but RM Tracker sync was not confirmed: '+result.receipt_error)}
+    try{result.receipt=await ctV79PublishPowerBiReceipt(snapshot,result)}catch(e){result.receipt_error=String(e&&e.message||e);console.warn('Power BI shared receipt needs attention:',e);try{localStorage.setItem('ct_powerbi_sync_ping_v1',JSON.stringify({stamp:result&&result.stamp||new Date().toISOString(),profiles_verified:true,receipt_error:result.receipt_error}))}catch(ignore){}throw new Error('Power BI profiles saved, but RM Tracker sync was not confirmed: '+result.receipt_error)}
     return result;
   };
   wrapped.__ctV79Wrapped=true;window.lpSyncAgentProfilesFromUpload=wrapped;
@@ -15306,28 +15312,31 @@ if(typeof prior==='function'&&!prior.__ctV79Wrapped){
    el.style.borderColor=warning?'#e7ba7f':'#cfdce7';el.style.background=warning?'#fff8ed':'#fff';el.textContent=message;
  }
  async function refresh(force){
-   if(running||document.visibilityState==='hidden')return;
+   if(running||document.visibilityState==='hidden'||window.__ctPowerBiImporting)return;
    if(!force&&!document.querySelector('#view-snapshot.active, #view-data-hub.active'))return;
    running=true;
    try{
      const d=new Date(),month=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01';
      const [profiles,logs,leads,latest]=await Promise.all([
        q('agent_profiles?select=agent_name,powerbi_last_seen_at,powerbi_level,retained,relationship_status,do_not_contact,closes_past_year&limit=5000'),
-       q('powerbi_import_log?select=imported_at,source_app,rows_processed&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1'),
+       q('powerbi_import_log?select=imported_at,source_app,rows_processed,errors&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1'),
        q('velocify_leads?date_added=gte.'+month+'&select=lead_key,date_added,status,lp_user&limit=10000'),
        q('velocify_leads?select=created_at&order=created_at.desc&limit=1')
      ]);
      if(!Array.isArray(profiles)||!Array.isArray(logs)||!Array.isArray(leads))throw Error('Incomplete shared server response');
      const stamps=profiles.map(p=>Date.parse(p.powerbi_last_seen_at||'')||0),max=Math.max(0,...stamps);
      if(!max)throw Error('No authoritative Power BI roster');
-     const cohort=profiles.filter(p=>Math.abs((Date.parse(p.powerbi_last_seen_at)||0)-max)<120000&&['A','B','C'].includes(String(p.powerbi_level||'').toUpperCase()));
+     const receipt=logs[0];if(!receipt||String(receipt.errors||'0')!=='0')throw Error('No successful shared Power BI receipt');
+     const receiptStamp=Date.parse(decodeURIComponent((String(receipt.source_app||'').match(/(?:^|;)profileStamp=([^;]+)/)||[])[1]||receipt.imported_at));
+     if(!Number.isFinite(receiptStamp)||Math.abs(receiptStamp-max)>=1000)throw Error('Latest profile batch has no matching committed receipt');
+     const cohort=profiles.filter(p=>Math.abs((Date.parse(p.powerbi_last_seen_at)||0)-max)<1000&&['A','B','C'].includes(String(p.powerbi_level||'').toUpperCase()));
      const people=new Set(cohort.map(p=>String(p.agent_name||'').toLowerCase().trim()));
      const raw=Number((String(logs[0]?.source_app||'').match(/(?:^|;)raw=(\d+)/)||[])[1]||logs[0]?.rows_processed||0);
      const signature=[cohort.map(p=>[p.agent_name,p.powerbi_level,p.retained,p.relationship_status,p.do_not_contact,p.closes_past_year].join('~')).sort().join('|'),logs[0]?.imported_at,leads.map(l=>[l.lead_key,l.status,l.lp_user,l.date_added].join('~')).sort().join('|')].join('#');
      if(force||signature!==last){
        if(typeof window.ctInvalidateLivePowerBi==='function')window.ctInvalidateLivePowerBi();
        const summary=await window.ctGetLivePowerBiSummary(true);
-       if(!summary||!summary.verified)throw Error('Authoritative Power BI validation failed');
+       if(!summary)throw Error('Authoritative Power BI data unavailable');
        if(document.getElementById('view-snapshot')?.classList.contains('active')){
          if(typeof window.ctV56RefreshTeamSnapshot==='function')await window.ctV56RefreshTeamSnapshot();
          if(typeof window.ctRenderAmandaSnapshot==='function')await window.ctRenderAmandaSnapshot();
@@ -15336,9 +15345,10 @@ if(typeof prior==='function'&&!prior.__ctV79Wrapped){
      }
      const tierCount={A:0,B:0,C:0};cohort.forEach(p=>{const lv=String(p.powerbi_level||'').toUpperCase();if(tierCount[lv]!==undefined)tierCount[lv]++});
      const acknowledged=typeof ctIsAcknowledgedNov9RosterExclusion==='function'&&ctIsAcknowledgedNov9RosterExclusion(raw,people.size,tierCount.A,tierCount.B,tierCount.C,new Date(max).toISOString());
-     const gap=Math.max(0,raw-people.size-(acknowledged?4:0)),warning=gap>0;
-     bar('Shared data: '+(warning?'review import difference':'synced')+' · Power BI '+date(max)+' · '+people.size+' active agent profiles'+(acknowledged?' (5 source rows not linked to profiles; Director audit)':gap?' / '+raw+' imported (+'+gap+' unmatched)':'')+' · Velocify '+date(latest?.[0]?.created_at)+' · checked '+date(Date.now()),warning);
-   }catch(e){last='';bar('Couldn’t refresh these totals. Click Refresh to try again.',true);console.warn('Director shared sync failed',e)}
+     const unclassified=Number((String(logs[0]?.source_app||'').match(/(?:^|;)blank=(\d+)/)||[])[1]||0)+Number((String(logs[0]?.source_app||'').match(/(?:^|;)other=(\d+)/)||[])[1]||0);
+     const gap=Math.max(0,raw-unclassified-people.size-(acknowledged?4:0)),warning=gap>0;
+     bar('Shared data: '+(warning?'review import difference':'synced')+' · Power BI '+date(max)+' · '+people.size+' classified profiles'+(acknowledged?' (5 source rows not linked to profiles; Director audit)':gap?' / '+raw+' source rows ('+unclassified+' unclassified; '+gap+' classified unmatched)':'')+' · Velocify '+date(latest?.[0]?.created_at)+' · checked '+date(Date.now()),warning);
+   }catch(e){last='';bar('Shared-source refresh failed; totals may be stale. Retrying automatically.',true);console.warn('Director shared sync failed',e)}
    finally{running=false}
  }
  window.ctV155RefreshDirector=()=>refresh(true);

@@ -1,0 +1,25 @@
+'use strict';
+const assert=require('node:assert/strict'), fs=require('node:fs'), vm=require('node:vm');
+const html=fs.readFileSync('index.html','utf8'), directory=fs.readFileSync('partner-directory.html','utf8');
+const js=html.slice(html.indexOf('var _sharedRealtimeTimer='),html.indexOf('function startSharedDataPolling()'));
+let calls=[],timer=0,timers=new Map();
+const context={window:{ctInvalidateLivePowerBi(){calls.push('invalidate')},ctHydrateSharedPowerBiSnapshot:async()=>calls.push('profiles')},userTyping:false,editingLpContact:false,contactCache:{},currentUser:'Snapshot',pendingNote:{},document:{getElementById:()=>null,querySelector:()=>null},console,ctPowerBiWarning:()=>{},setTimeout(fn){timers.set(++timer,fn);return timer},clearTimeout(id){timers.delete(id)},loadAgentAssignments:async()=>calls.push('assignments'),loadCallLogs:async()=>calls.push('calls'),loadRmActivity:async()=>{},loadRmFollowups:async()=>{},loadAmandaSnapshot:async()=>{},loadFaceTime:async()=>{}};
+vm.createContext(context);vm.runInContext(js,context);
+(async()=>{
+ await context.refreshLpSharedData('agent_profiles');await context.refreshLpSharedData('call_logs');
+ let fn=[...timers.values()].pop();timers.clear();await fn();
+ assert(calls.includes('profiles')&&calls.includes('calls')&&calls.includes('assignments'),'Rapid distinct events retain all affected refreshes');
+ calls=[];context.userTyping=true;await context.refreshLpSharedData('call_logs');assert.equal(timers.size,0);context.userTyping=false;await context.refreshLpSharedData('queued');fn=[...timers.values()].pop();timers.clear();await fn();assert(calls.includes('calls'),'Editing defers rather than discards events');
+ context.window.__ctPowerBiImporting=true;await context.refreshLpSharedData('agent_profiles');assert.equal(timers.size,0);
+ const extract=directory.slice(directory.indexOf('function displayName('),directory.indexOf('async function load()'));
+ const merge=vm.runInNewContext(extract+';mergeDirectory');
+ const d=[{name:'Sample, Agent',lp:'Jordan',rm:'Amanda',email:'legacy@example.invalid',phone:'',level:'C',archived:false}];
+ const a=[{agent_name:'AGENT SAMPLE',lp:'Said',rm:'Nyny',level:'B'}];
+ const p=[{agent_name:'Agent Sample',phone:'5550100',email:'latest@example.invalid'}];
+ let out=merge(d,a,p)[0];assert.equal(out.lp,'Said');assert.equal(out.rm,'Nyny');assert.equal(out.email,'latest@example.invalid');assert.equal(out._conflict,true);
+ out=merge(d,[{...a[0],lp:'__REMOVED__'}],p)[0];assert.equal(out.archived,true);
+ out=merge(d,[a[0],a[0]],p)[0];assert.equal(out._conflict,true);assert.equal(out.lp,'Unassigned');
+ const payload=html.match(/var agentRows=up\.map\(function\(u\)\{return\{([^}]+)\}/)[1];assert(!/\blp:|\brm:|\bpriority:|\badded:/.test(payload),'Power BI production import cannot include ownership');
+ assert(html.includes('excludedProfiles=')&&html.includes('duplicateRows='),'Receipts retain exclusions and duplicate counts');
+ console.log('Shared sync PASS: event coalescing, edit/import deferral, authoritative directory, archive, ambiguous identity, owner-safe import and explicit receipt metadata.');
+})().catch(e=>{console.error(e);process.exitCode=1});

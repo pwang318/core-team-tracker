@@ -21,6 +21,8 @@ jobs:
         run: node scripts/test-core-logic.cjs
       - name: Shared library regression tests
         run: node scripts/test-library-loader.cjs
+      - name: Cross-tracker refresh and directory regression
+        run: node scripts/test-shared-sync.cjs
 
   regression:
     runs-on: ubuntu-24.04
