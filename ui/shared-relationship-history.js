@@ -12,15 +12,78 @@ async function load(name){
  if(!r.ok)throw Error('History request failed');
  return r.json();
 }
+
+function clean(value){
+ const raw=String(value||"");
+ const out=raw.replace(/\[(?:TXN_[A-Z0-9_]+|RM_OWNER):[^\]]*\]/g,"").trim();
+ return /\[TXN_/.test(raw)?out.split(/\s*\|\s*/).filter(Boolean).join("\n"):out;
+}
+function humanDate(value){
+ const m=String(value||"").match(/^(\d{4})-(\d{2})-(\d{2})/);
+ return m?new Date(+m[1],+m[2]-1,+m[3]).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}):value||"Date not recorded";
+}
+function styled(tag,text,cls){const x=node(tag,text);x.className=cls;return x}
+function card(x,latest){
+ const detail=styled("details",null,"rel-card"+(latest?" rel-latest":""));detail.open=!!latest;
+ const title=styled("summary",null,"rel-summary"),role=styled("span",x.role||"Team","rel-role");role.dataset.role=x.role||"";
+ const heading=styled("div",null,"rel-title-wrap"),review=/portfolio review/i.test(x.type||"");
+ const author=x.author&&x.author!==x.role&&!/author not recorded/i.test(x.author)?x.author:null;
+ heading.append(styled("div",review?"Portfolio review · no new contact":x.type||"Relationship note","rel-title"),styled("div",[humanDate(x.date),author,x.sentiment].filter(Boolean).join(" · "),"rel-meta"));
+ title.append(role,heading,styled("span",null,"rel-chevron"));detail.append(title);
+ const fields=styled("div",null,"rel-fields");
+ const field=(label,value)=>{if(!value)return;const item=styled("div",null,"rel-field");item.append(node("h4",label),node("p",String(value)));fields.append(item)};
+ field("Relationship feedback",clean(x.summary)||"No written note");
+ field("Business intelligence",clean(x.intelligence));
+ let recommendation=String(x.recommendation||"");
+ const suggested=recommendation.match(/(?:^|\n)\s*Suggested relationship review:\s*(\d{4}-\d{2}-\d{2})\.?/i);
+ if(suggested)recommendation=recommendation.replace(suggested[0],"").trim();
+ field("Recommended next steps",clean(recommendation));
+ if(suggested){const next=styled("div",null,"rel-next");next.append(node("small","Suggested next check-in"),node("strong",humanDate(suggested[1])),node("p","Planning recommendation · not a confirmed commitment"));fields.append(next)}
+ field("Actual commitment",clean(x.action));field("Owner",x.action_owner);field("Recorded due date",x.due_date?humanDate(x.due_date):null);field("Category",x.category);field("Resolution",clean(x.resolution));
+ if(x.status)fields.append(styled("span",review&&x.status==="Complete"&&!x.action?"Review recorded · no new contact":x.status,"rel-status"));
+ detail.append(fields);return detail;
+}
+const styles=`
+.shared-rel-history{width:100%;min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
+.shared-rel-history .rel-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.shared-rel-history .rel-controls input{flex:1 1 160px;min-width:0;max-width:100%;padding:9px;border:1px solid #cbd7e1;border-radius:7px;background:var(--surface,#fff);color:inherit}
+.shared-rel-history .rel-controls select,.shared-rel-history .rel-controls button{font:inherit;min-height:36px;padding:7px 10px;border:1px solid #cbd7e1;border-radius:7px;color:inherit;background:var(--surface,#fff)}
+.shared-rel-history .rel-section-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin:17px 0 8px;opacity:.75}
+.shared-rel-history .rel-card{background:var(--surface,#fff);border:1px solid #dce4ec;border-radius:10px;margin:0 0 8px;overflow:hidden}
+.shared-rel-history .rel-latest{border-color:#9ebed3}
+.shared-rel-history .rel-summary{display:flex;align-items:center;gap:10px;padding:12px;cursor:pointer;list-style:none}
+.shared-rel-history .rel-summary::-webkit-details-marker{display:none}
+.shared-rel-history .rel-title-wrap{flex:1;min-width:0}
+.shared-rel-history .rel-title{font-size:13px;line-height:1.4;font-weight:700;overflow-wrap:anywhere}
+.shared-rel-history .rel-meta{font-size:11px;margin-top:3px;opacity:.75;overflow-wrap:anywhere}
+.shared-rel-history .rel-role{font-size:10px;padding:4px 7px;border-radius:5px;background:#edf2f6;color:#526478;font-weight:700;white-space:nowrap}
+.shared-rel-history .rel-role[data-role="Director"]{background:#e5eff8;color:#24577a}
+.shared-rel-history .rel-role[data-role="RM"]{background:#e7f3ed;color:#24684e}
+.shared-rel-history .rel-role[data-role="LP"]{background:#f0ebf9;color:#72519b}
+.shared-rel-history .rel-chevron{width:7px;height:7px;border-bottom:1.5px solid currentColor;border-right:1.5px solid currentColor;transform:rotate(45deg);flex:none;margin-right:3px}
+.shared-rel-history .rel-card[open] .rel-chevron{transform:rotate(225deg)}
+.shared-rel-history .rel-fields{padding:0 14px 14px;border-top:1px solid #dce4ec}
+.shared-rel-history .rel-field{margin-top:14px}
+.shared-rel-history .rel-field h4{margin:0 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;opacity:.78;font-weight:700}
+.shared-rel-history .rel-field p{margin:0;font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.shared-rel-history .rel-next{margin-top:14px;padding:12px;border:1px solid #cfe0eb;background:#eaf3f9;color:#24577a;border-radius:8px}
+.shared-rel-history .rel-next small,.shared-rel-history .rel-next strong{display:block}
+.shared-rel-history .rel-next small{font-size:10px;text-transform:uppercase;letter-spacing:.05em;font-weight:700}
+.shared-rel-history .rel-next strong{font-size:17px;margin-top:3px}
+.shared-rel-history .rel-next p{font-size:12px;margin:4px 0 0;color:#435e74}
+.shared-rel-history .rel-status{display:inline-block;margin-top:12px;padding:4px 8px;border-radius:6px;background:#eff3f7;color:#415a6c;font-size:11px;font-weight:650}
+@media(max-width:480px){.shared-rel-history .rel-controls input{flex:1 1 100%}.shared-rel-history .rel-controls select{flex:1}.shared-rel-history .rel-summary{gap:7px;padding:10px}.shared-rel-history .rel-fields{padding:0 11px 11px}}
+`;
 function mount(host,name,opts={}){
  if(!host||!name)return;
  const prior=host.querySelector(':scope > .shared-rel-history');if(prior)prior.remove();
- const section=node('section');section.className='shared-rel-history';section.style.cssText='margin:14px 0;padding:13px;border:1px solid #ded9e8;border-radius:10px;background:var(--surface,#fff);color:inherit;max-width:100%;overflow-wrap:anywhere';
+ const section=node('section');section.className='shared-rel-history';section.style.cssText='margin:14px 0;padding:14px;border:1px solid #dce4ec;border-radius:12px;background:var(--surface,#fff);color:inherit;max-width:100%';
+ const css=node('style',styles);section.append(css);
  const header=node('h3','Shared relationship history');header.style.cssText='margin:0 0 8px;font-size:15px';
- const controls=node('div');controls.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:8px 0';
- const search=node('input');search.type='search';search.placeholder='Search notes, feedback, actions';search.setAttribute('aria-label','Search relationship notes');search.style.cssText='flex:1;min-width:120px;max-width:100%;padding:8px;border:1px solid #ded9e8;border-radius:7px';
+ const controls=node('div');controls.className='rel-controls';
+ const search=node('input');search.type='search';search.placeholder='Search notes, feedback, actions';search.setAttribute('aria-label','Search relationship notes');
  const role=node('select');role.setAttribute('aria-label','Filter relationship history by role');for(const value of ['All','Director','RM','LP']){const opt=node('option',value==='All'?'All roles':value);opt.value=value;role.append(opt)}
- const refresh=node('button','Refresh');refresh.type='button';refresh.style.cssText='padding:7px 10px;border-radius:7px';
+ const refresh=node('button','Refresh');refresh.type='button';
  controls.append(search,role,refresh);
  const status=node('p');status.setAttribute('role','status');status.style.cssText='font-size:12px;margin:6px 0;color:inherit';
  const results=node('div');section.append(header,controls,status,results);host.append(section);
@@ -28,14 +91,11 @@ function mount(host,name,opts={}){
  const paint=()=>{
   const rows=visible(events,role.value,search.value,opts.excludeIds||[]);results.replaceChildren();status.textContent=rows.length+' matching interactions'+(events.length===500?' · latest 500 returned':'');
   if(!rows.length){results.append(node('p','No matching shared notes.'));return;}
-  for(const x of rows.slice(0,limit)){
-   const detail=node('details');detail.style.cssText='border-top:1px solid #e7e3ed;padding:10px 0';detail.open=x.role==='Director';
-   const title=node('summary',[x.date||'Date not recorded',x.role,x.author!==x.role?x.author:null,x.type,x.sentiment].filter(Boolean).join(' · '));title.style.cssText='cursor:pointer;font-weight:650;font-size:13px';
-   detail.append(title);if(x.category)detail.append(node('small',x.category));const summary=node('p',x.summary||'No written note');summary.style.whiteSpace='pre-wrap';detail.append(summary);
-   for(const [label,value] of [['Business intelligence',x.intelligence],['Suggested strategy (not a commitment)',x.recommendation],['Actual commitment',x.action],['Owner',x.action_owner],['Due date',x.due_date],['Outcome / status',x.status],['Resolution',x.resolution]])if(value){const line=node('p');line.style.cssText='font-size:12px;white-space:pre-wrap;margin:5px 0';line.append(node('strong',label+': '),document.createTextNode(String(value)));detail.append(line)}
-   results.append(detail);
-  }
-  if(rows.length>limit){const more=node('button','Show more');more.type='button';more.onclick=()=>{limit+=30;paint()};results.append(more)}
+  const director=rows.find(x=>x.role==="Director");
+  if(director)results.append(styled("h4","Latest Director note","rel-section-label"),card(director,true));
+  const remaining=rows.filter(x=>x!==director);
+  if(remaining.length){results.append(styled("h4","Activity timeline","rel-section-label"));for(const x of remaining.slice(0,limit))results.append(card(x,false))}
+  if(remaining.length>limit){const more=node('button','Show more');more.type='button';more.onclick=()=>{limit+=30;paint()};results.append(more)}
  };
  const reload=async()=>{const seq=++generation;status.textContent='Loading shared history…';refresh.disabled=true;try{const response=await (opts.load||load)(name);if(seq!==generation||!section.isConnected)return;if(!response?.agent_name){events=[];results.replaceChildren();status.textContent='No unique relationship found. Choose the exact saved profile.';return}events=Array.isArray(response.events)?response.events:[];paint()}catch(e){if(seq===generation){results.replaceChildren();status.textContent='Shared history unavailable. Refresh to retry; no records were deleted.'}}finally{if(seq===generation)refresh.disabled=false}};
  role.onchange=search.oninput=()=>{limit=20;paint()};refresh.onclick=reload;void reload();return section;
