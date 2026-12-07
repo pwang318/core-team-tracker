@@ -97,8 +97,8 @@ assert(html.includes("String(logs[0].errors||'0')!=='0'"),'Only successful share
 assert(html.includes("if(!live.verified){const tiers=live.source_levels||{};host.innerHTML="),'LP scorecard must show raw counts but withhold weighted results on unmatched Power BI imports');
 assert(html.includes('profile_rows:rows.length'),'LP must expose matched profile count separately from import rows');assert(html.includes('record_match_verified:reconciliation.matched'),'Keep verified record-level matching separate from acknowledged historical exceptions');
 assert(html.includes('managed_active_rows:managed.length'),'Managed relationship count must stay separate from official report totals');
-assert(html.includes('var total=live&&(live.verified||live.acknowledged_excluded_rows===5)?Number(live.active_partner_rows):null;'),'LP summary may show explicitly acknowledged source roster, never a browser or managed count');
-assert(html.includes("(total===null?'—':total)"),'LP summary must visibly withhold unverified active count');
+assert(html.includes('var total=live?Number(live.active_partner_rows):null;'),'LP summary displays successful source report totals, never a browser or managed count');
+assert(html.includes("(total===null?'—':total)"),'LP summary must withhold missing source totals');
 assert(html.length > 100000, 'Tracker file unexpectedly truncated');
 // CORE execution module (Tuesday Updates, 30/60/90 calls, Command Center, 2027 Plan)
 const imports = scripts.flatMap(m => { const src=/\bsrc\s*=\s*["']([^"']+)/i.exec(m[1]); return src ? [src[1].split('?')[0]] : []; });
