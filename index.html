@@ -3563,7 +3563,7 @@ function loadAgentHistory(name,containerId){
 function renderAgentHistory(name,containerId,records){
   var el=document.getElementById(containerId);
   if(!el)return;
-  if(!records||!records.length){el.innerHTML='<div style="font-size:11px;color:var(--text-3);padding:4px 0">No call history yet.</div>';return;}
+  if(!records||!records.length){el.innerHTML='<div style="font-size:11px;color:var(--text-3);padding:4px 0">No call history yet.</div>';window.SharedRelationshipHistory?.mount(el,name);return;}
   var h='';
   records.forEach(function(r){
     var d=r.call_date?fmt(r.call_date):"--";
@@ -3577,7 +3577,7 @@ function renderAgentHistory(name,containerId,records){
     else h+='<div style="font-size:11px;color:var(--text-3);font-style:italic">No note</div>';
     h+='</div></div>';
   });
-  el.innerHTML=h;
+  el.innerHTML=h;window.SharedRelationshipHistory?.mount(el,name);
 }
 
 function renderLpSearch(){
@@ -3874,6 +3874,7 @@ function openLpContactModal(name){
     }).catch(function(){});
   }
   document.getElementById("lpContactModal").classList.add("open");
+  window.SharedRelationshipHistory?.mount(document.querySelector("#lpContactModal .contact-modal-box"),name);
 }
 
 window.openLpContactModal=openLpContactModal;
@@ -15365,5 +15366,6 @@ if(typeof prior==='function'&&!prior.__ctV79Wrapped){
 </script>
 
 <style id="ct-team-clarity-v1">.who-bar .ct-nav-btn[data-route="portfolio"],.who-bar .ct-nav-btn[data-route="core-command"],.who-bar .ct-nav-btn[data-route="core-plan"],.who-bar .ct-nav-btn[data-route="snapshot"]{min-height:36px}#view-core-command .cx-supporting,#view-core-plan .cx-supporting{margin:0}#view-core-command .cx-supporting>summary,#view-core-plan .cx-supporting>summary{cursor:pointer;font-weight:700}#view-core-command .cx-item,#view-core-plan .cx-item{flex-wrap:wrap}#view-core-command .cx-item .i-meta,#view-core-plan .cx-item .i-meta{white-space:normal}#view-snapshot .ct-standard-strip:not([open]){display:block}#view-snapshot .ct-standard-strip:not([open])>*:not(summary){display:none}#view-snapshot .ct-standard-strip>summary{cursor:pointer;font-weight:700}</style>
+<script defer src="./ui/shared-relationship-history.js?v=1"></script>
 </body>
 </html>
