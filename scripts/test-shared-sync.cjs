@@ -20,6 +20,7 @@ vm.createContext(context);vm.runInContext(js,context);
  out=merge(d,[{...a[0],lp:'__REMOVED__'}],p)[0];assert.equal(out.archived,true);
  out=merge(d,[a[0],a[0]],p)[0];assert.equal(out._conflict,true);assert.equal(out.lp,'Unassigned');
  const payload=html.match(/var agentRows=up\.map\(function\(u\)\{return\{([^}]+)\}/)[1];assert(!/\blp:|\brm:|\bpriority:|\badded:/.test(payload),'Power BI production import cannot include ownership');
+ assert(html.includes('lpSyncAgentProfilesFromUpload(validPbRows)')&&html.includes('ctExcludedFromActiveAgentRoster(rawName)&&!existingByKey[key]'),'Existing removed profiles receive source-only stamps; missing removed aliases are not created');
  assert(html.includes('excludedProfiles=')&&html.includes('duplicateRows='),'Receipts retain exclusions and duplicate counts');
  console.log('Shared sync PASS: event coalescing, edit/import deferral, authoritative directory, archive, ambiguous identity, owner-safe import and explicit receipt metadata.');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -5707,7 +5707,9 @@ async function handleUpload(input){
       // finishes, because it writes powerbi_last_seen_at / powerbi_level as well as production,
       // tier and 90-day Active Partner status.
       if(!assignmentSyncOk)throw new Error("Assignment production sync failed; retry upload before publishing a receipt.");
-      var profileSyncResult=await window.lpSyncAgentProfilesFromUpload(rows);
+      // Production and management are separate: keep existing excluded profiles stamped
+      // for report reconciliation without recreating removed identities or assigning them.
+      var profileSyncResult=await window.lpSyncAgentProfilesFromUpload(validPbRows);
       if(typeof window.ctInvalidateLivePowerBi==='function')window.ctInvalidateLivePowerBi();
       var livePbSummary=null;
       try{if(typeof window.ctGetLivePowerBiSummary==='function')livePbSummary=await window.ctGetLivePowerBiSummary(true);}catch(livePbErr){throw new Error("Power BI saved, but the shared server read-back failed: "+livePbErr.message);}
@@ -10038,7 +10040,7 @@ async function lpSyncAgentProfilesFromUpload(rows){
 
   var tierChanges=[],activeChanges={becameActive:0,becameInactive:0};
 
-  var toUpdate=[],toInsert=[];
+  var toUpdate=[],toInsert=[],excludedWithoutProfile=[];
   rows.forEach(function(row){
     var rawName=(row["Agent"]||"").toString().trim();
     if(!rawName||rawName.toUpperCase()==="AGENT"||rawName.toUpperCase()==="NAN")return;
@@ -10056,6 +10058,9 @@ async function lpSyncAgentProfilesFromUpload(rows){
 
     var normalizedName=rawName.replace(/\s+/g," ").split(" ").map(function(w){return w?w.charAt(0).toUpperCase()+w.slice(1).toLowerCase():"";}).join(" ");
     var key=powerBiAgentKey(rawName);
+    // Never recreate a known removed alias. Existing inactive profiles retain
+    // their identity/history and receive only source production data.
+    if(ctExcludedFromActiveAgentRoster(rawName)&&!existingByKey[key]){excludedWithoutProfile.push(rawName);return;}
     var canonicalName=existingByKey[key]||normalizedName; // preserve the real stored name/casing when this person is already known
     // A Power BI export is production data, not roster authority. Removed/inactive relationships
     // still get their latest production snapshot stamped for reconciliation, but this function NEVER
@@ -10200,7 +10205,7 @@ async function lpSyncAgentProfilesFromUpload(rows){
   }
 
   // The durable receipt publisher validates the profile population and writes the supported schema.
-  return{stamp:powerBiImportStamp,synced:toUpdate.length,created:toInsert.length,failed:0,verified:toUpdate.length+toInsert.length};
+  return{stamp:powerBiImportStamp,synced:toUpdate.length,created:toInsert.length,failed:0,verified:expectedKeys.length,excludedWithoutProfile:excludedWithoutProfile};
 }
 window.lpSyncAgentProfilesFromUpload=lpSyncAgentProfilesFromUpload;
 
@@ -15195,7 +15200,7 @@ function ctV79SnapshotCounts(snapshot){const s=snapshot||{},l=s.levels||{};retur
 async function ctV79PublishPowerBiReceipt(snapshot,profileResult){
   const s=snapshot||window.CT_POWERBI_SNAPSHOT||null;if(!s)return null;
   const counts=ctV79SnapshotCounts(s),profileStamp=String(profileResult&&profileResult.stamp||s.imported_at||new Date().toISOString());
-  const source=window.ctV83SummarySourceApp(s)+';profileStamp='+encodeURIComponent(profileStamp)+';duplicateRows='+Number(s.duplicate_rows_ignored||0)+';verifiedProfiles='+Number(profileResult?.verified||0)+';excludedProfiles='+encodeURIComponent(JSON.stringify(s.excluded_profiles||[]));
+  const source=window.ctV83SummarySourceApp(s)+';profileStamp='+encodeURIComponent(profileStamp)+';duplicateRows='+Number(s.duplicate_rows_ignored||0)+';verifiedProfiles='+Number(profileResult?.verified||0)+';excludedProfiles='+encodeURIComponent(JSON.stringify(s.excluded_profiles||[]))+';excludedWithoutProfile='+encodeURIComponent(JSON.stringify(profileResult?.excludedWithoutProfile||[]));
   const body={imported_at:profileStamp,source_app:source,rows_processed:Number(s.unique_rows||s.raw_rows||0),errors:0};
   await sbFetch('POST','powerbi_import_log',body);
   const rows=await sbFetch('GET','powerbi_import_log?select=imported_at,source_app,rows_processed,errors&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1');
@@ -15346,7 +15351,9 @@ if(typeof prior==='function'&&!prior.__ctV79Wrapped){
      const tierCount={A:0,B:0,C:0};cohort.forEach(p=>{const lv=String(p.powerbi_level||'').toUpperCase();if(tierCount[lv]!==undefined)tierCount[lv]++});
      const acknowledged=typeof ctIsAcknowledgedNov9RosterExclusion==='function'&&ctIsAcknowledgedNov9RosterExclusion(raw,people.size,tierCount.A,tierCount.B,tierCount.C,new Date(max).toISOString());
      const unclassified=Number((String(logs[0]?.source_app||'').match(/(?:^|;)blank=(\d+)/)||[])[1]||0)+Number((String(logs[0]?.source_app||'').match(/(?:^|;)other=(\d+)/)||[])[1]||0);
-     const gap=Math.max(0,raw-unclassified-people.size-(acknowledged?4:0)),warning=gap>0;
+     const sourceTier=t=>Number((String(receipt.source_app||'').match(new RegExp('(?:^|;)'+t+'=([0-9]+)'))||[])[1]||0);
+     const classified=sourceTier('A')+sourceTier('B')+sourceTier('C');
+     const gap=Math.max(0,classified-people.size-(acknowledged?4:0)),warning=gap>0;
      bar('Shared data: '+(warning?'review import difference':'synced')+' · Power BI '+date(max)+' · '+people.size+' classified profiles'+(acknowledged?' (5 source rows not linked to profiles; Director audit)':gap?' / '+raw+' source rows ('+unclassified+' unclassified; '+gap+' classified unmatched)':'')+' · Velocify '+date(latest?.[0]?.created_at)+' · checked '+date(Date.now()),warning);
    }catch(e){last='';bar('Shared-source refresh failed; totals may be stale. Retrying automatically.',true);console.warn('Director shared sync failed',e)}
    finally{running=false}
