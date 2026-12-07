@@ -32,6 +32,19 @@ function latestNoteLabel(events){
  return "Latest relationship note: "+humanDate(x.date)+" · "+(x.role||"Team")+(/portfolio review/i.test(x.type||"")?" (portfolio review, no new contact)":"");
 }
 function styled(tag,text,cls){const x=node(tag,text);x.className=cls;return x}
+// Structured review content stays compatible with older plain-text notes.
+function reviewSections(intelligence,recommendation){
+ let production=String(intelligence||""),next=String(recommendation||"");
+ const growthMatch=production.match(/(?:^|\n)\s*Growth opportunity:\s*([^\n]+)/i);
+ const conversationMatch=next.match(/(?:^|\n)\s*Conversation focus:\s*([^\n]+)/i);
+ const suggested=next.match(/(?:^|\n)\s*Suggested relationship review:\s*(\d{4}-\d{2}-\d{2})\.?/i);
+ if(growthMatch)production=production.replace(growthMatch[0],"").trim();
+ if(conversationMatch)next=next.replace(conversationMatch[0],"").trim();
+ if(suggested)next=next.replace(suggested[0],"").trim();
+ const lines=next.split("\n").filter(l=>l.trim());
+ const actions=lines.length&&lines.every(l=>/^\s*-\s+/.test(l))?lines.map(l=>l.replace(/^\s*-\s+/,"").trim()):null;
+ return {production,growth:growthMatch?.[1]||"",conversation:conversationMatch?.[1]||"",next,actions,suggested:suggested?.[1]||""};
+}
 function card(x,latest){
  const detail=styled("details",null,"rel-card"+(latest?" rel-latest":""));detail.open=!!latest;
  detail.dataset.noteId=String(x.id);
@@ -42,13 +55,14 @@ function card(x,latest){
  title.append(role,heading,styled("span",null,"rel-chevron"));detail.append(title);
  const fields=styled("div",null,"rel-fields");
  const field=(label,value)=>{if(!value)return;const item=styled("div",null,"rel-field");item.append(node("h4",label),node("p",String(value)));fields.append(item)};
- field("Relationship feedback",clean(x.summary)||"No written note");
- field("Business intelligence",clean(x.intelligence));
- let recommendation=String(x.recommendation||"");
- const suggested=recommendation.match(/(?:^|\n)\s*Suggested relationship review:\s*(\d{4}-\d{2}-\d{2})\.?/i);
- if(suggested)recommendation=recommendation.replace(suggested[0],"").trim();
- field("Recommended next steps",clean(recommendation));
- if(suggested){const next=styled("div",null,"rel-next");next.append(node("small","Suggested next check-in"),node("strong",humanDate(suggested[1])),node("p","Planning recommendation · not a confirmed commitment"));fields.append(next)}
+ const sections=reviewSections(x.intelligence,x.recommendation);
+ field("Relationship notes",clean(x.summary)||"No written note");
+ field("Business performance",clean(sections.production));
+ field("Growth opportunity",clean(sections.growth));
+ if(sections.actions){const item=styled("div",null,"rel-field"),list=styled("ul",null,"rel-action-list");item.append(node("h4","Next steps"),list);for(const action of sections.actions)list.append(node("li",action));fields.append(item)}
+ else field("Next steps",clean(sections.next));
+ field("Conversation focus",clean(sections.conversation));
+ if(sections.suggested){const next=styled("div",null,"rel-next");next.append(node("small","Suggested next check-in"),node("strong",humanDate(sections.suggested)),node("p","Suggested review date · not a confirmed commitment"));fields.append(next)}
  field("Actual commitment",clean(x.action));field("Owner",x.action_owner);field("Recorded due date",x.due_date?humanDate(x.due_date):null);field("Category",x.category);field("Resolution",clean(x.resolution));
  if(x.status)fields.append(styled("span",review&&x.status==="Complete"&&!x.action?"Review recorded · no new contact":x.status,"rel-status"));
  detail.append(fields);return detail;
@@ -76,6 +90,8 @@ const styles=`
 .shared-rel-history .rel-field{margin-top:14px}
 .shared-rel-history .rel-field h4{margin:0 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;opacity:.78;font-weight:700}
 .shared-rel-history .rel-field p{margin:0;font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.shared-rel-history .rel-action-list{margin:4px 0 0;padding-left:19px;font-size:13px;line-height:1.65}
+.shared-rel-history .rel-action-list li+li{margin-top:4px}
 .shared-rel-history .rel-next{margin-top:14px;padding:12px;border:1px solid #cfe0eb;background:#eaf3f9;color:#24577a;border-radius:8px}
 .shared-rel-history .rel-next small,.shared-rel-history .rel-next strong{display:block}
 .shared-rel-history .rel-next small{font-size:10px;text-transform:uppercase;letter-spacing:.05em;font-weight:700}
@@ -133,5 +149,5 @@ function mount(host,name,opts={}){
  role.onchange=search.oninput=()=>{limit=20;paint()};refresh.onclick=()=>reload(false);void reload();watch(section,reload,opts.active);return section;
 }
  root.SharedRelationshipHistory={mount,load,visible,watch};
- if(typeof module==='object'&&module.exports)module.exports={visible,latestDatedNote,latestNoteLabel};
+ if(typeof module==='object'&&module.exports)module.exports={visible,latestDatedNote,latestNoteLabel,reviewSections};
 })(typeof window!=='undefined'?window:globalThis);
