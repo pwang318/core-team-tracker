@@ -20,7 +20,20 @@ function clean(value){
 }
 function humanDate(value){
  const m=String(value||"").match(/^(\d{4})-(\d{2})-(\d{2})/);
- return m?new Date(+m[1],+m[2]-1,+m[3]).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}):value||"Date not recorded";
+ return m?new Date(+m[1],+m[2]-1,+m[3]).toLocaleDateString("en-US",{month:"numeric",day:"numeric",year:"2-digit"}):value||"Date not recorded";
+}
+// Format visible dates without changing the source notes or inventing a missing year.
+function formatNoteDates(value,recordDate){
+ const months=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+ const recorded=String(recordDate||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+ const valid=(y,m,d)=>{const dt=new Date(Date.UTC(y,m-1,d));return dt.getUTCFullYear()===y&&dt.getUTCMonth()===m-1&&dt.getUTCDate()===d};
+ return String(value||'').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g,(all,y,m,d)=>valid(+y,+m,+d)?humanDate(all):all)
+ .replace(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?\b/gi,(all,month,day,year)=>{
+  const m=months.indexOf(month.toLowerCase().slice(0,3))+1,d=+day;
+  const y=year||(recorded&&+recorded[2]===m&&+recorded[3]===d?recorded[1]:null);
+  if(!valid(y?+y:2000,m,d))return all;
+  return m+'/'+d+(y?'/'+String(y).slice(-2):'');
+ });
 }
 // Use a stored, dated note; never manufacture today's date or infer a new contact.
 function latestDatedNote(events){
@@ -54,12 +67,12 @@ function card(x,latest){
  heading.append(styled("div",review?"Portfolio review · no new contact":x.type||"Relationship note","rel-title"),styled("div",[humanDate(x.date),author,x.sentiment].filter(Boolean).join(" · "),"rel-meta"));
  title.append(role,heading,styled("span",null,"rel-chevron"));detail.append(title);
  const fields=styled("div",null,"rel-fields");
- const field=(label,value)=>{if(!value)return;const item=styled("div",null,"rel-field");item.append(node("h4",label),node("p",String(value)));fields.append(item)};
+ const field=(label,value)=>{if(!value)return;const item=styled("div",null,"rel-field");item.append(node("h4",label),node("p",formatNoteDates(value,x.date)));fields.append(item)};
  const sections=reviewSections(x.intelligence,x.recommendation);
  field("Relationship notes",clean(x.summary)||"No written note");
  field("Business performance",clean(sections.production));
  field("Growth opportunity",clean(sections.growth));
- if(sections.actions){const item=styled("div",null,"rel-field"),list=styled("ul",null,"rel-action-list");item.append(node("h4","Next steps"),list);for(const action of sections.actions)list.append(node("li",action));fields.append(item)}
+ if(sections.actions){const item=styled("div",null,"rel-field"),list=styled("ul",null,"rel-action-list");item.append(node("h4","Next steps"),list);for(const action of sections.actions)list.append(node("li",formatNoteDates(action,x.date)));fields.append(item)}
  else field("Next steps",clean(sections.next));
  field("Conversation focus",clean(sections.conversation));
  if(sections.suggested){const next=styled("div",null,"rel-next");next.append(node("small","Suggested next check-in"),node("strong",humanDate(sections.suggested)),node("p","Suggested review date · not a confirmed commitment"));fields.append(next)}
@@ -148,6 +161,6 @@ function mount(host,name,opts={}){
  };
  role.onchange=search.oninput=()=>{limit=20;paint()};refresh.onclick=()=>reload(false);void reload();watch(section,reload,opts.active);return section;
 }
- root.SharedRelationshipHistory={mount,load,visible,watch};
- if(typeof module==='object'&&module.exports)module.exports={visible,latestDatedNote,latestNoteLabel,reviewSections};
+ root.SharedRelationshipHistory={mount,load,visible,watch,humanDate,formatNoteDates};
+ if(typeof module==='object'&&module.exports)module.exports={visible,latestDatedNote,latestNoteLabel,reviewSections,humanDate,formatNoteDates};
 })(typeof window!=='undefined'?window:globalThis);
