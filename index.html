@@ -4034,9 +4034,9 @@ async function renderGrowthScoreboard(){
   var managedAgents=agents.filter(isActive),live=null;
   try{live=await ctGetLivePowerBiSummary(false);}catch(e){console.warn('Live Power BI summary unavailable',e)}
   var pbSnap=ctGetCurrentPowerBiSnapshot(),pbLevels=(pbSnap&&pbSnap.levels)||{},milestone=ctCurrentRelationshipMilestone();
-  var total=live&&(live.verified||live.acknowledged_excluded_rows===5)?Number(live.active_partner_rows):null; // Never substitute managed or browser-roster counts for the official Power BI scorecard denominator.
-  var channelTier=live?Number(live.levels.Channel||0):Number(pbLevels.Channel||0);
-  var aTier=live?Number(live.levels.A||0):Number(pbLevels.A||0),bTier=live?Number(live.levels.B||0):Number(pbLevels.B||0),cTier=live?Number(live.levels.C||0):Number(pbLevels.C||0);
+  var total=live?Number(live.active_partner_rows):null; // Never substitute managed or browser-roster counts for the official Power BI scorecard denominator.
+  var channelTier=live?Number(live.score_levels.Channel||0):Number(pbLevels.Channel||0);
+  var aTier=live?Number(live.source_levels.A||0):Number(pbLevels.A||0),bTier=live?Number(live.source_levels.B||0):Number(pbLevels.B||0),cTier=live?Number(live.source_levels.C||0):Number(pbLevels.C||0);
   if(!live&&!ctPowerBiActiveCount(pbSnap)){channelTier=managedAgents.filter(function(a){return a[1]==="Channel";}).length;aTier=managedAgents.filter(function(a){return a[1]==="A";}).length;bTier=managedAgents.filter(function(a){return a[1]==="B";}).length;cTier=managedAgents.filter(function(a){return a[1]==="C";}).length;}
   var GOAL_TOTAL=200,GOAL_CHANNEL=milestone.Channel,GOAL_A=milestone.A,GOAL_B=milestone.B;
 
@@ -15154,7 +15154,8 @@ if(typeof priorFresh==='function'&&!priorFresh.__danielRmV73){
   wrappedFresh.__danielRmV73=true;window.refreshSnapshotFresh=wrappedFresh;
 }
 async function v72Refresh(){try{window.ctInvalidateLivePowerBi();await ctGetAlignedPowerBiSummaryV72(true);if(document.getElementById('ct-amanda-snapshot'))await ctRenderAmandaSnapshotV72();if(typeof window.renderGrowthScoreboard==='function'&&document.getElementById('d-growth-scoreboard'))await Promise.resolve(window.renderGrowthScoreboard())}catch(e){console.warn('v72 RM/Power BI alignment refresh',e)}}
-window.addEventListener&&window.addEventListener('focus',()=>setTimeout(v72Refresh,40));if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(v72Refresh,900),{once:true});else setTimeout(v72Refresh,500);
+window.addEventListener&&window.addEventListener('focus',()=>setTimeout(v72Refresh,40));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)v72Refresh()});setInterval(()=>{if(!document.hidden&&(document.getElementById('ct-amanda-snapshot')||document.getElementById('d-growth-scoreboard')))v72Refresh()},30000);if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(v72Refresh,900),{once:true});else setTimeout(v72Refresh,500);
 })();
 </script>
 
