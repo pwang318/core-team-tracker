@@ -64,10 +64,6 @@ a:hover{text-decoration:underline}
 .actions{display:flex;gap:5px;justify-content:flex-end}
 .actions a,.actions button{font-size:12px;font-weight:650;padding:6px 10px;border:1px solid #d5e1eb;border-radius:7px;background:#fff;color:var(--accent);text-decoration:none;white-space:nowrap}
 .actions a:hover{background:var(--accent-soft)}
-.history-panel{grid-column:1/-1;min-width:0;padding:0 0 4px}
-.history-panel[hidden]{display:none}
-.history-panel .shared-rel-history{margin:0!important;border-color:#d9e4ed!important;background:#f9fbfd!important}
-.history-panel .shared-rel-history h3{font-size:15px}
 .empty{color:var(--muted);padding:34px 20px;text-align:center;margin:0}
 footer{font-size:12px;color:var(--muted);margin-top:13px}
 :focus-visible{outline:3px solid #7baad0;outline-offset:2px}
@@ -84,9 +80,49 @@ dialog button[type="submit"]{background:var(--accent);border-color:var(--accent)
 #history{max-height:60vh;overflow:auto}
 #editstatus{margin:0;font-size:13px;color:var(--muted)}
 @media(max-width:1120px){main{padding:24px 20px}.directory-head,article{grid-template-columns:minmax(152px,1.2fr) 67px 72px 76px minmax(105px,.85fr) minmax(150px,1.4fr) 55px;gap:9px;padding-left:14px;padding-right:14px}.avatar{display:none}nav button{padding:12px;min-height:68px}}
-@media(max-width:850px){main{padding:20px 16px}nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:18px}nav button{min-height:66px}.directory-head{display:none}article{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px 14px;padding:16px}.partner-cell{grid-column:1;grid-row:1}.avatar{display:grid}.tier{grid-column:2;grid-row:1;justify-self:end}.lp{grid-column:1;grid-row:2}.rm{grid-column:2;grid-row:2}.lp:before,.rm:before{font-size:11px;color:var(--muted);font-weight:650;margin-right:5px}.lp:before{content:"LP"}.rm:before{content:"RM"}.phone{grid-column:1;grid-row:3}.email{grid-column:1/-1;grid-row:4}.actions{grid-column:2;grid-row:3}.history-panel{grid-column:1/-1;grid-row:5}.panel-top{padding:16px}.filters select{flex:1 1 105px}.filters input{flex:1 1 100%}.filters .export{margin-left:auto}}
+@media(max-width:850px){main{padding:20px 16px}nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:18px}nav button{min-height:66px}.directory-head{display:none}article{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px 14px;padding:16px}.partner-cell{grid-column:1;grid-row:1}.avatar{display:grid}.tier{grid-column:2;grid-row:1;justify-self:end}.lp{grid-column:1;grid-row:2}.rm{grid-column:2;grid-row:2}.lp:before,.rm:before{font-size:11px;color:var(--muted);font-weight:650;margin-right:5px}.lp:before{content:"LP"}.rm:before{content:"RM"}.phone{grid-column:1;grid-row:3}.email{grid-column:1/-1;grid-row:4}.actions{grid-column:2;grid-row:3}.panel-top{padding:16px}.filters select{flex:1 1 105px}.filters input{flex:1 1 100%}.filters .export{margin-left:auto}}
 @media(max-width:420px){main{padding:16px 10px}header{gap:12px}header small{font-size:12px}nav{grid-template-columns:repeat(3,minmax(0,1fr))}nav button{padding:10px;min-height:58px;font-size:12px}nav button strong{font-size:20px}.panel-top{padding:13px}article{padding:14px 12px}.avatar{display:none}.filters select{flex:1 1 40%}.filters .export{margin-left:0}}
-</style></head><body><main><header><div><p class="eyebrow">Core Team · Partner network</p><h1>Partner Directory</h1><small>Realtor and builder contacts, assignments and relationship history</small></div><button class="manage" id="manage" type="button">Manage Assignments</button></header><div class="managebar" id="managebar" hidden><button class="manage" id="add">+ Add partner</button><button class="manage" id="archiveview">Show archived</button><button class="manage" id="historybtn">Change history</button><button class="manage" id="refresh">Refresh</button></div><p id="status" role="status">Connecting to shared directory…</p><p class="portfolio-label">Browse by loan partner</p><nav id="tiles" aria-label="Loan partner portfolios"></nav><div class="directory-panel"><div class="panel-top"><div class="panel-heading"><h2>Partners <span id="resultcount" role="status"></span></h2><button class="manage export" id="exportcsv" type="button" disabled title="Download the currently filtered partners as an Excel-compatible CSV">Export CSV</button></div><div class="filters"><input id="search" type="search" placeholder="Search agent, phone or email" aria-label="Search partners"><select id="rm" aria-label="Filter RM"><option value="">Any RM</option><option>Nyny</option><option>Amanda</option><option value="unassigned">Unassigned</option></select><select id="level" aria-label="Filter level"><option value="">Any level</option><option>Channel</option><option>Builder</option><option>A</option><option>B</option><option>C</option></select><button type="button" id="clearfilters" hidden>Clear filters</button></div></div><div class="directory-head" aria-hidden="true"><span>Partner</span><span>Level</span><span>LP</span><span>RM</span><span>Phone</span><span>Email</span><span>Action</span></div><section id="cards" class="cards" aria-label="Partner results"></section></div><footer>Shared directory · Changes are visible to everyone. No login required.</footer><dialog id="editor"><form id="editform"><h2 id="editheading">Edit partner</h2><label>Name (First Last)<input name="name" required maxlength="150"></label><label>Level<select name="level"><option>A</option><option>B</option><option>C</option><option>Channel</option><option>Builder</option></select></label><label>LP<select name="lp"><option>Gavin</option><option>Jordan</option><option>Karen</option><option>Osgood</option><option>Said</option><option>Unassigned</option></select></label><label>RM<select name="rm"><option value="">Unassigned</option><option>Nyny</option><option>Amanda</option></select></label><label>Phone<input name="phone" type="tel" maxlength="40"></label><label>Email<input name="email" type="email" maxlength="254"></label><p id="editstatus" role="status"></p><div class="buttons"><button type="submit">Save changes</button><button type="button" id="archive">Archive</button><button type="button" id="cancel">Cancel</button></div></form></dialog><dialog id="historydialog"><h2>Change history</h2><div id="history"></div><button class="manage" id="closehistory">Close</button></dialog></main><script src="./ui/shared-relationship-history.js?v=1"></script><script>const endpoint="https://uclucbdkjqyqdvifyptx.supabase.co/rest/v1/";const apiKey="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVjbHVjYmRranF5cWR2aWZ5cHR4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA0OTUyMTMsImV4cCI6MjA5NjA3MTIxM30.VnqWcFT1WLQwCJxSdEIzIgOvETaOQly2IQxht-9uI7E";let rows=[],lp="",editing=false,archived=false,selected=null,busy=false,loading=null,lastSync=null,openHistory=null;const lps=["Gavin","Jordan","Karen","Osgood","Said","Unassigned"];const $=id=>document.getElementById(id);const form=$("editform");function el(tag,t,cls){const n=document.createElement(tag);if(t)n.textContent=t;if(cls)n.className=cls;return n}function link(t,href,cls){const a=el("a",t,cls);a.href=href;return a}function btn(t,fn){const b=el("button",t);b.type="button";b.onclick=fn;return b}async function api(path,method="GET",body){const r=await fetch(endpoint+path,{method,cache:"no-store",headers:{apikey:apiKey,Authorization:"Bearer "+apiKey,"Content-Type":"application/json",Prefer:"return=representation"},...(body?{body:JSON.stringify(body)}:{})});const data=await r.json();if(!r.ok)throw Error(data.message||"Request failed");return data}function displayName(n){const parts=String(n||"").split(",");return parts.length===2?parts[1].trim()+" "+parts[0].trim():String(n||"").trim()}
+
+/* Partner history drawer — independent of the directory table. */
+#partnerhistorydialog{position:fixed;inset:0 0 0 auto;margin:0;border:0;border-left:1px solid var(--line);border-radius:0;width:min(620px,100vw);height:100dvh;max-height:100dvh;max-width:100vw;padding:0;background:#f5f7fa;overflow:auto;box-shadow:-12px 0 50px #172f4826}
+#partnerhistorydialog::backdrop{background:#17243566}
+.history-drawer-header{position:sticky;top:0;background:white;z-index:2;border-bottom:1px solid var(--line);padding:20px 22px;display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.history-drawer-header h2{font-size:24px;line-height:1.2;margin:3px 0 4px;letter-spacing:-.025em}
+.history-drawer-header .eyebrow{margin:0;font-size:10px}
+#historypartner-meta{color:var(--muted);font-size:13px}
+#closepartnerhistory{padding:6px 11px;font-size:13px}
+#partnerhistorybody{padding:18px 22px 24px}
+.history-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.history-tools input{flex:1 1 180px;min-width:0;max-width:none}
+.history-tools select{flex:0 1 110px}
+.history-tools button{padding:8px 10px;font-size:12px}
+.history-count{font-size:12px;color:var(--muted);margin:11px 0 15px}
+.timeline-heading{font-size:11px;font-weight:700;letter-spacing:.09em;color:var(--muted);text-transform:uppercase;margin:20px 0 9px}
+.timeline-card{border:1px solid var(--line);border-radius:11px;background:white;margin-bottom:8px;overflow:hidden}
+.timeline-card.latest{border-color:#aac5d7;box-shadow:0 2px 10px #24577a0a}
+.timeline-card summary{display:flex;list-style:none;align-items:center;gap:10px;padding:13px 14px;cursor:pointer}
+.timeline-card summary::-webkit-details-marker{display:none}
+.timeline-title{font-weight:700;font-size:13px;line-height:1.4;min-width:0;overflow-wrap:anywhere}
+.timeline-title-wrap{flex:1;min-width:0}
+.timeline-meta{font-size:11px;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}
+.timeline-role{font-size:10px;padding:4px 7px;border-radius:5px;background:#eff2f6;color:#546578;font-weight:700;white-space:nowrap}
+.timeline-role[data-role="Director"]{background:#e5eff8;color:#24577a}
+.timeline-role[data-role="RM"]{background:#e7f3ed;color:#24684e}
+.timeline-role[data-role="LP"]{background:#f0ebf9;color:#72519b}
+.timeline-chevron{width:7px;height:7px;border-bottom:1.5px solid #64788a;border-right:1.5px solid #64788a;transform:rotate(45deg);margin-right:3px;flex:none}
+.timeline-card[open] .timeline-chevron{transform:rotate(225deg)}
+.timeline-fields{padding:0 15px 15px;border-top:1px solid var(--line)}
+.timeline-field{margin-top:14px}
+.timeline-field h4{margin:0 0 4px;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.045em;text-transform:uppercase}
+.timeline-field p{margin:0;font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.timeline-followup{margin-top:14px;padding:12px 14px;border-radius:8px;background:#eaf3f9;border:1px solid #cfe0eb}
+.timeline-followup small{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);font-weight:700}
+.timeline-followup strong{font-size:17px;color:var(--ink);display:block;margin-top:2px}
+.timeline-followup p{font-size:12px;color:var(--muted);margin:4px 0 0}
+.timeline-status{display:inline-block;padding:4px 8px;border-radius:6px;background:#eef3f7;color:#40596e;font-size:11px;font-weight:650;margin-top:14px}
+.history-toggle:after{transform:rotate(-45deg);margin:0 1px 0 3px}
+@media(max-width:480px){.history-drawer-header{padding:16px}.history-drawer-header h2{font-size:21px}#partnerhistorybody{padding:14px}.history-tools input{flex:1 1 100%}.history-tools select{flex:1}.timeline-card summary{gap:8px;padding:12px}.timeline-fields{padding:0 12px 12px}}
+</style></head><body><main><header><div><p class="eyebrow">Core Team · Partner network</p><h1>Partner Directory</h1><small>Realtor and builder contacts, assignments and relationship history</small></div><button class="manage" id="manage" type="button">Manage Assignments</button></header><div class="managebar" id="managebar" hidden><button class="manage" id="add">+ Add partner</button><button class="manage" id="archiveview">Show archived</button><button class="manage" id="historybtn">Change history</button><button class="manage" id="refresh">Refresh</button></div><p id="status" role="status">Connecting to shared directory…</p><p class="portfolio-label">Browse by loan partner</p><nav id="tiles" aria-label="Loan partner portfolios"></nav><div class="directory-panel"><div class="panel-top"><div class="panel-heading"><h2>Partners <span id="resultcount" role="status"></span></h2><button class="manage export" id="exportcsv" type="button" disabled title="Download the currently filtered partners as an Excel-compatible CSV">Export CSV</button></div><div class="filters"><input id="search" type="search" placeholder="Search agent, phone or email" aria-label="Search partners"><select id="rm" aria-label="Filter RM"><option value="">Any RM</option><option>Nyny</option><option>Amanda</option><option value="unassigned">Unassigned</option></select><select id="level" aria-label="Filter level"><option value="">Any level</option><option>Channel</option><option>Builder</option><option>A</option><option>B</option><option>C</option></select><button type="button" id="clearfilters" hidden>Clear filters</button></div></div><div class="directory-head" aria-hidden="true"><span>Partner</span><span>Level</span><span>LP</span><span>RM</span><span>Phone</span><span>Email</span><span>Action</span></div><section id="cards" class="cards" aria-label="Partner results"></section></div><footer>Shared directory · Changes are visible to everyone. No login required.</footer><dialog id="editor"><form id="editform"><h2 id="editheading">Edit partner</h2><label>Name (First Last)<input name="name" required maxlength="150"></label><label>Level<select name="level"><option>A</option><option>B</option><option>C</option><option>Channel</option><option>Builder</option></select></label><label>LP<select name="lp"><option>Gavin</option><option>Jordan</option><option>Karen</option><option>Osgood</option><option>Said</option><option>Unassigned</option></select></label><label>RM<select name="rm"><option value="">Unassigned</option><option>Nyny</option><option>Amanda</option></select></label><label>Phone<input name="phone" type="tel" maxlength="40"></label><label>Email<input name="email" type="email" maxlength="254"></label><p id="editstatus" role="status"></p><div class="buttons"><button type="submit">Save changes</button><button type="button" id="archive">Archive</button><button type="button" id="cancel">Cancel</button></div></form></dialog><dialog id="partnerhistorydialog" aria-labelledby="historypartner-title"><div class="history-drawer-header"><div><p class="eyebrow">Relationship history</p><h2 id="historypartner-title"></h2><div id="historypartner-meta"></div></div><button type="button" id="closepartnerhistory" aria-label="Close relationship history">Close ×</button></div><div id="partnerhistorybody"></div></dialog><dialog id="historydialog"><h2>Change history</h2><div id="history"></div><button class="manage" id="closehistory">Close</button></dialog></main><script src="./ui/shared-relationship-history.js?v=1"></script><script>const endpoint="https://uclucbdkjqyqdvifyptx.supabase.co/rest/v1/";const apiKey="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVjbHVjYmRranF5cWR2aWZ5cHR4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA0OTUyMTMsImV4cCI6MjA5NjA3MTIxM30.VnqWcFT1WLQwCJxSdEIzIgOvETaOQly2IQxht-9uI7E";let rows=[],lp="",editing=false,archived=false,selected=null,busy=false,loading=null,lastSync=null,historyGeneration=0;const lps=["Gavin","Jordan","Karen","Osgood","Said","Unassigned"];const $=id=>document.getElementById(id);const form=$("editform");function el(tag,t,cls){const n=document.createElement(tag);if(t)n.textContent=t;if(cls)n.className=cls;return n}function link(t,href,cls){const a=el("a",t,cls);a.href=href;return a}function btn(t,fn){const b=el("button",t);b.type="button";b.onclick=fn;return b}async function api(path,method="GET",body){const r=await fetch(endpoint+path,{method,cache:"no-store",headers:{apikey:apiKey,Authorization:"Bearer "+apiKey,"Content-Type":"application/json",Prefer:"return=representation"},...(body?{body:JSON.stringify(body)}:{})});const data=await r.json();if(!r.ok)throw Error(data.message||"Request failed");return data}function displayName(n){const parts=String(n||"").split(",");return parts.length===2?parts[1].trim()+" "+parts[0].trim():String(n||"").trim()}
 function identity(n){return displayName(n).toLowerCase().replace(/\s+/g," ")}
 function indexed(rows){const map=new Map();for(const row of rows){const key=identity(row.agent_name);if(map.has(key))map.set(key,null);else map.set(key,row)}return map}
 function mergeDirectory(directory,assignments,profiles){const a=indexed(assignments),p=indexed(profiles);return directory.map(d=>{const assignment=a.get(identity(d.name)),profile=p.get(identity(d.name));return {...d,_directory:d,_assignment:assignment,_profile:profile,_conflict:!assignment||!profile||!!(d.email&&profile.email&&d.email.trim().toLowerCase()!==profile.email.trim().toLowerCase()),lp:assignment?.lp==="__REMOVED__"?d.lp:assignment?.lp||"Unassigned",rm:assignment?.rm||"",level:["A","B","C","Builder","Channel"].includes(assignment?.level)?assignment.level:d.level,phone:profile?.phone||d.phone||"",email:profile?.email||d.email||"",archived:d.archived||assignment?.lp==="__REMOVED__"}})}
@@ -101,9 +137,74 @@ function csvCell(value){let v=String(value??"");if(/^[\s\u0000-\u001f]*[=+\-@]/.
 function buildPartnerCSV(data){const headers=["Partner","Level","LP","RM","Phone","Email","Meeting date","Meeting status","Follow-up / notes"];const ordered=[...data].sort((a,b)=>a.lp.localeCompare(b.lp)||displayName(a.name).localeCompare(displayName(b.name)));return "\uFEFF"+[headers,...ordered.map(r=>[r.name,r.level,r.lp,r.rm||"Unassigned",r.phone,r.email,"","",""])].map(row=>row.map(csvCell).join(",")).join("\r\n")+"\r\n"}
 function exportPartners(){const filtered=filteredRows();if(!filtered.length)return;const scope=[lp,$("rm").value,$("level").value,archived?"archived":"active"].filter(Boolean).join("-").replace(/[^a-zA-Z0-9-]/g,"");const date=new Date().toLocaleDateString("en-CA");const blob=new Blob([buildPartnerCSV(filtered)],{type:"text/csv;charset=utf-8;"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="partner-directory-"+scope+"-"+date.replace(/[^0-9-]/g,"-")+".csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 
-function historyVisibility(panel,toggle,open,r){
- panel.hidden=!open;toggle.setAttribute("aria-expanded",String(open));
- if(open&&!panel.querySelector(".shared-rel-history"))window.SharedRelationshipHistory?.mount(panel,r._profile?.agent_name||r._assignment?.agent_name||r.name,{load:name=>api("rpc/relationship_history","POST",{search_name:name})});
+
+function friendlyDate(value){
+ if(!value)return "Date not recorded";
+ const match=String(value).match(/^(\d{4})-(\d{2})-(\d{2})/);
+ return match?new Date(+match[1],+match[2]-1,+match[3]).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}):String(value);
+}
+function cleanHistoryText(value){
+ const raw=String(value||"");
+ const cleared=raw.replace(/\[(?:TXN_[A-Z0-9_]+|RM_OWNER):[^\]]*\]/g,"").trim();
+ return /\[TXN_/.test(raw)?cleared.split(/\s*\|\s*/).filter(Boolean).join("\n"):cleared;
+}
+function timelineCard(x,latest=false){
+ const detail=el("details","","timeline-card"+(latest?" latest":""));
+ detail.open=latest;
+ const title=el("summary"),role=el("span",x.role||"Team","timeline-role");role.dataset.role=x.role||"";
+ const heading=el("div","","timeline-title-wrap");
+ const isReview=/portfolio review/i.test(x.type||"");
+ heading.append(el("div",isReview?"Portfolio review · no new contact":x.type||"Relationship note","timeline-title"));
+ const author=x.author&&x.author!==x.role&&!/author not recorded/i.test(x.author)?x.author:null;
+ heading.append(el("div",[friendlyDate(x.date),author,x.sentiment].filter(Boolean).join(" · "),"timeline-meta"));
+ title.append(role,heading,el("span","","timeline-chevron"));detail.append(title);
+ const fields=el("div","","timeline-fields");
+ const field=(label,value)=>{if(!value)return;const block=el("div","","timeline-field");block.append(el("h4",label),el("p",value));fields.append(block)};
+ field("Relationship feedback",cleanHistoryText(x.summary)||"No written note.");
+ field("Business intelligence",cleanHistoryText(x.intelligence));
+ let recommendation=String(x.recommendation||"");
+ const suggested= recommendation.match(/(?:^|\n)\s*Suggested relationship review:\s*(\d{4}-\d{2}-\d{2})\.?/i);
+ if(suggested)recommendation=recommendation.replace(suggested[0],"").trim();
+ field("Recommended next steps",cleanHistoryText(recommendation));
+ if(suggested){const follow=el("div","","timeline-followup");follow.append(el("small","Suggested next check-in"),el("strong",friendlyDate(suggested[1])),el("p","Planning recommendation · not a confirmed commitment"));fields.append(follow)}
+ field("Actual commitment",cleanHistoryText(x.action));
+ field("Action owner",x.action_owner);
+ field("Recorded due date",x.due_date?friendlyDate(x.due_date):null);
+ field("Category",x.category);
+ field("Resolution",cleanHistoryText(x.resolution));
+ if(x.status)fields.append(el("span",isReview&&x.status==="Complete"&&!x.action?"Review recorded · no new contact":x.status,"timeline-status"));
+ detail.append(fields);return detail;
+}
+function openPartnerHistory(r){
+ const dialog=$("partnerhistorydialog"),host=$("partnerhistorybody");
+ $("historypartner-title").textContent=displayName(r.name);$("historypartner-meta").textContent=[r.level?"Level "+r.level:null,r.lp?"LP: "+r.lp:null,r.rm?"RM: "+r.rm:null].filter(Boolean).join(" · ");
+ host.replaceChildren();if(!dialog.open)dialog.showModal();
+ const controls=el("div","","history-tools"),search=el("input"),role=el("select"),refresh=btn("Refresh",reload);
+ search.type="search";search.placeholder="Search history";search.setAttribute("aria-label","Search relationship notes");role.setAttribute("aria-label","Filter relationship history by role");
+ for(const value of ["All","Director","RM","LP"]){const option=el("option",value==="All"?"All roles":value);option.value=value;role.append(option)}
+ const status=el("p","Loading relationship history…","history-count");status.setAttribute("role","status");
+ const results=el("div");controls.append(search,role,refresh);host.append(controls,status,results);
+ let events=[],limit=20;
+ function paint(){
+  const matches=window.SharedRelationshipHistory?.visible(events,role.value,search.value)||[];
+  results.replaceChildren();status.textContent=matches.length+" interaction"+(matches.length===1?"":"s")+(events.length===500?" · latest 500 returned":"");
+  if(!matches.length){results.append(el("p","No matching relationship notes.","empty"));return}
+  const director=matches.find(x=>x.role==="Director");
+  if(director){results.append(el("h3","Latest Director note","timeline-heading"),timelineCard(director,true))}
+  const remaining=matches.filter(x=>x!==director);
+  if(remaining.length){results.append(el("h3","Activity timeline","timeline-heading"));for(const x of remaining.slice(0,limit))results.append(timelineCard(x))}
+  if(remaining.length>limit){const more=btn("Show more",()=>{limit+=30;paint()});more.className="manage";results.append(more)}
+ }
+ async function reload(){
+  const token=++historyGeneration;refresh.disabled=true;status.textContent="Loading relationship history…";
+  try{const response=await api("rpc/relationship_history","POST",{search_name:r._profile?.agent_name||r._assignment?.agent_name||r.name});
+   if(token!==historyGeneration||!dialog.open)return;
+   if(!response?.agent_name){events=[];results.replaceChildren();status.textContent="No unique relationship found. Choose the exact saved profile.";return}
+   events=Array.isArray(response.events)?response.events:[];paint();
+  }catch(e){if(token===historyGeneration){status.textContent="History could not load. Refresh to retry.";results.replaceChildren()}}
+  finally{if(token===historyGeneration)refresh.disabled=false}
+ }
+ search.oninput=role.onchange=()=>{limit=20;paint()};void reload();
 }
 function render(){
  const scoped=rows.filter(r=>r.archived===archived);
@@ -116,25 +217,18 @@ function render(){
  const filtered=filteredRows();
  $("resultcount").textContent=filtered.length+" of "+scoped.length+(archived?" archived":"");
  $("exportcsv").disabled=filtered.length===0;$("exportcsv").textContent="Export CSV ("+filtered.length+")";
- $("cards").replaceChildren(...filtered.map((r,index)=>{
-  const card=el("article"),number=String(r.phone||"").replace(/[^0-9+]/g,""),name=displayName(r.name),key=String(r.id??r.name);
+ $("cards").replaceChildren(...filtered.map(r=>{
+  const card=el("article"),number=String(r.phone||"").replace(/[^0-9+]/g,""),name=displayName(r.name);
   const identityCell=el("div","","partner-cell"),avatar=el("span",name.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0].toUpperCase()).join(""),"avatar");
   avatar.setAttribute("aria-hidden","true");
   const partner=el("div","","partner-name"),heading=el("h2",name);
   if(r._conflict){const flag=el("span","⚠","identity-flag");flag.title="Identity or contact exception — review before editing";flag.setAttribute("role","img");flag.setAttribute("aria-label",flag.title);heading.append(flag);}
-  const panel=el("div","","history-panel");panel.id="partner-history-"+index;panel.hidden=true;
-  const toggle=btn("History",()=>{
-   const opening=panel.hidden;
-   if(opening){for(const other of $("cards").querySelectorAll(".history-panel:not([hidden])")){other.hidden=true;const b=other.parentElement.querySelector(".history-toggle");if(b)b.setAttribute("aria-expanded","false")}}
-   openHistory=opening?key:null;historyVisibility(panel,toggle,opening,r);
-  });
-  toggle.className="history-toggle";toggle.setAttribute("aria-controls",panel.id);toggle.setAttribute("aria-expanded","false");toggle.setAttribute("aria-label","Relationship history for "+name);
+  const toggle=btn("History",()=>openPartnerHistory(r));toggle.className="history-toggle";toggle.setAttribute("aria-haspopup","dialog");toggle.setAttribute("aria-controls","partnerhistorydialog");toggle.setAttribute("aria-label","Relationship history for "+name);
   partner.append(heading,toggle);identityCell.append(avatar,partner);
   const tier=el("div","","meta tier");tier.dataset.level=r.level;tier.append(el("span",r.level||"—","badge"));tier.setAttribute("aria-label","Level "+(r.level||"not recorded"));
   card.append(identityCell,tier,el("div",r.lp,"meta lp"),el("div",r.rm||"Unassigned","meta rm"),number?link(r.phone,"tel:"+number,"contact phone"):el("span","No phone","contact phone missing"),r.email?link(r.email,"mailto:"+r.email,"contact email"):el("span","No email","contact email missing"));
   const actions=el("div","","actions");if(editing)actions.append(btn("Edit",()=>openEdit(r)));else if(number){const a=link("Text","sms:"+number);a.setAttribute("aria-label","Text "+name);actions.append(a);}
-  card.append(actions,panel);
-  if(openHistory===key){panel.hidden=false;toggle.setAttribute("aria-expanded","true");queueMicrotask(()=>{if(panel.isConnected&&!panel.hidden)historyVisibility(panel,toggle,true,r)})}
+  card.append(actions);
   return card
  }));
  if(!filtered.length)$("cards").append(el("p","No matching partners. Try clearing the filters.","empty"))
@@ -162,4 +256,4 @@ function openEdit(r){selected=r;form.reset();for(const k of ["name","lp","rm","l
   }
   $("editor").close();await load()
  }catch(e){$("editstatus").textContent=e.message||"Save could not be verified."}finally{busy=false;Array.from(form.querySelectorAll("button")).forEach(b=>b.disabled=false)}
-}form.onsubmit=e=>{e.preventDefault();const body=Object.fromEntries(new FormData(form));body.name=body.name.trim();if(selected&&displayName(selected.name)===body.name)body.name=selected.name;body.email=body.email.trim().toLowerCase();if(body.name.length<2)return;$("editstatus").textContent="Saving…";save(body)};$("archive").onclick=()=>{if(selected&&confirm((selected.archived?"Restore ":"Archive ")+selected.name+"?"))save({archived:!selected.archived})};$("cancel").onclick=()=>{if(!busy)$("editor").close()};$("manage").onclick=()=>{editing=!editing;archived=false;$("managebar").hidden=!editing;document.body.classList.toggle("editing",editing);$("manage").textContent=editing?"Done managing":"Manage Assignments";$("archiveview").textContent="Show archived";render()};$("add").onclick=()=>openEdit(null);$("archiveview").onclick=()=>{archived=!archived;$("archiveview").textContent=archived?"Show active":"Show archived";$("status").textContent=archived?"Archived partners":"Shared directory";render()};$("refresh").onclick=load;$("exportcsv").onclick=exportPartners;$("clearfilters").onclick=()=>{lp="";$("search").value="";$("rm").value="";$("level").value="";render()};$("historybtn").onclick=async()=>{$("history").textContent="Loading…";$("historydialog").showModal();try{const h=await api("partner_directory_history?select=*&order=changed_at.desc&limit=100");$("history").replaceChildren(...h.map(x=>{const d=el("div");d.style.padding="8px 0";d.style.borderBottom="1px solid #eee";const a=x.previous||{},b=x.current_record||{};d.append(el("strong",x.action+" · "+b.name),el("p",new Date(x.changed_at).toLocaleString()));if(x.action==="Edited")d.append(el("p",["name","lp","rm","level","phone","email"].filter(k=>a[k]!==b[k]).map(k=>k+": "+(a[k]||"—")+" → "+(b[k]||"—")).join(" | ")));return d}));if(!h.length)$("history").textContent="No changes recorded yet."}catch(e){$("history").textContent=e.message}};$("closehistory").onclick=()=>$("historydialog").close();["search","rm","level"].forEach(id=>$(id).addEventListener(id==="search"?"input":"change",render));load();setInterval(()=>{if(!document.hidden&&!busy&&!$("editor").open&&!$("historydialog").open)load()},15000);window.addEventListener("focus",()=>{if(!busy&&!$("editor").open)load()});</script></body></html>
+}form.onsubmit=e=>{e.preventDefault();const body=Object.fromEntries(new FormData(form));body.name=body.name.trim();if(selected&&displayName(selected.name)===body.name)body.name=selected.name;body.email=body.email.trim().toLowerCase();if(body.name.length<2)return;$("editstatus").textContent="Saving…";save(body)};$("archive").onclick=()=>{if(selected&&confirm((selected.archived?"Restore ":"Archive ")+selected.name+"?"))save({archived:!selected.archived})};$("cancel").onclick=()=>{if(!busy)$("editor").close()};$("manage").onclick=()=>{editing=!editing;archived=false;$("managebar").hidden=!editing;document.body.classList.toggle("editing",editing);$("manage").textContent=editing?"Done managing":"Manage Assignments";$("archiveview").textContent="Show archived";render()};$("add").onclick=()=>openEdit(null);$("archiveview").onclick=()=>{archived=!archived;$("archiveview").textContent=archived?"Show active":"Show archived";$("status").textContent=archived?"Archived partners":"Shared directory";render()};$("refresh").onclick=load;$("exportcsv").onclick=exportPartners;$("clearfilters").onclick=()=>{lp="";$("search").value="";$("rm").value="";$("level").value="";render()};$("historybtn").onclick=async()=>{$("history").textContent="Loading…";$("historydialog").showModal();try{const h=await api("partner_directory_history?select=*&order=changed_at.desc&limit=100");$("history").replaceChildren(...h.map(x=>{const d=el("div");d.style.padding="8px 0";d.style.borderBottom="1px solid #eee";const a=x.previous||{},b=x.current_record||{};d.append(el("strong",x.action+" · "+b.name),el("p",new Date(x.changed_at).toLocaleString()));if(x.action==="Edited")d.append(el("p",["name","lp","rm","level","phone","email"].filter(k=>a[k]!==b[k]).map(k=>k+": "+(a[k]||"—")+" → "+(b[k]||"—")).join(" | ")));return d}));if(!h.length)$("history").textContent="No changes recorded yet."}catch(e){$("history").textContent=e.message}};$("closehistory").onclick=()=>$("historydialog").close();$("closepartnerhistory").onclick=()=>$("partnerhistorydialog").close();$("partnerhistorydialog").addEventListener("close",()=>{historyGeneration++;$("partnerhistorybody").replaceChildren()});["search","rm","level"].forEach(id=>$(id).addEventListener(id==="search"?"input":"change",render));load();setInterval(()=>{if(!document.hidden&&!busy&&!$("editor").open&&!$("historydialog").open&&!$("partnerhistorydialog").open)load()},15000);window.addEventListener("focus",()=>{if(!busy&&!$("editor").open&&!$("partnerhistorydialog").open)load()});</script></body></html>
