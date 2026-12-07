@@ -22,9 +22,19 @@ function humanDate(value){
  const m=String(value||"").match(/^(\d{4})-(\d{2})-(\d{2})/);
  return m?new Date(+m[1],+m[2]-1,+m[3]).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}):value||"Date not recorded";
 }
+// Use a stored, dated note; never manufacture today's date or infer a new contact.
+function latestDatedNote(events){
+ return visible(events,'All','').find(x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x.date||''))&&String(x.summary||'').trim())||null;
+}
+function latestNoteLabel(events){
+ const x=latestDatedNote(events);
+ if(!x)return "Latest relationship note: no dated note recorded";
+ return "Latest relationship note: "+humanDate(x.date)+" · "+(x.role||"Team")+(/portfolio review/i.test(x.type||"")?" (portfolio review, no new contact)":"");
+}
 function styled(tag,text,cls){const x=node(tag,text);x.className=cls;return x}
 function card(x,latest){
  const detail=styled("details",null,"rel-card"+(latest?" rel-latest":""));detail.open=!!latest;
+ detail.dataset.noteId=String(x.id);
  const title=styled("summary",null,"rel-summary"),role=styled("span",x.role||"Team","rel-role");role.dataset.role=x.role||"";
  const heading=styled("div",null,"rel-title-wrap"),review=/portfolio review/i.test(x.type||"");
  const author=x.author&&x.author!==x.role&&!/author not recorded/i.test(x.author)?x.author:null;
@@ -74,6 +84,14 @@ const styles=`
 .shared-rel-history .rel-status{display:inline-block;margin-top:12px;padding:4px 8px;border-radius:6px;background:#eff3f7;color:#415a6c;font-size:11px;font-weight:650}
 @media(max-width:480px){.shared-rel-history .rel-controls input{flex:1 1 100%}.shared-rel-history .rel-controls select{flex:1}.shared-rel-history .rel-summary{gap:7px;padding:10px}.shared-rel-history .rel-fields{padding:0 11px 11px}}
 `;
+// Refresh visible profiles only; stop when removed, and recheck on return to tab.
+function watch(host,reload,active=()=>true){
+ const check=()=>{if(!host.isConnected){stop();return}if(!document.hidden&&active()&&host.getClientRects().length)void reload(true)};
+ const timer=setInterval(check,10000);
+ const stop=()=>{clearInterval(timer);document.removeEventListener('visibilitychange',check);root.removeEventListener('focus',check)};
+ document.addEventListener('visibilitychange',check);root.addEventListener('focus',check);
+ return stop;
+}
 function mount(host,name,opts={}){
  if(!host||!name)return;
  const prior=host.querySelector(':scope > .shared-rel-history');if(prior)prior.remove();
@@ -86,20 +104,34 @@ function mount(host,name,opts={}){
  const refresh=node('button','Refresh');refresh.type='button';
  controls.append(search,role,refresh);
  const status=node('p');status.setAttribute('role','status');status.style.cssText='font-size:12px;margin:6px 0;color:inherit';
- const results=node('div');section.append(header,controls,status,results);host.append(section);
- let generation=0,events=[],limit=20;
+ const results=node('div');section.append(header,controls,status,results);if(opts.before?.parentNode===host)host.insertBefore(section,opts.before);else host.append(section);
+ let generation=0,events=[],limit=20,signature=null,busy=false;
  const paint=()=>{
-  const rows=visible(events,role.value,search.value,opts.excludeIds||[]);results.replaceChildren();status.textContent=rows.length+' matching interactions'+(events.length===500?' · latest 500 returned':'');
+  const rows=visible(events,role.value,search.value,opts.excludeIds||[]);const previous=new Map([...results.querySelectorAll('details[data-note-id]')].map(d=>[d.dataset.noteId,d.open]));results.replaceChildren();status.textContent=rows.length+' matching interactions · Auto-sync on'+(events.length===500?' · latest 500 returned':'');
   if(!rows.length){results.append(node('p','No matching shared notes.'));return;}
   const director=rows.find(x=>x.role==="Director");
   if(director)results.append(styled("h4","Latest Director note","rel-section-label"),card(director,true));
   const remaining=rows.filter(x=>x!==director);
   if(remaining.length){results.append(styled("h4","Activity timeline","rel-section-label"));for(const x of remaining.slice(0,limit))results.append(card(x,false))}
+  for(const d of results.querySelectorAll('details[data-note-id]'))if(previous.has(d.dataset.noteId))d.open=previous.get(d.dataset.noteId);
   if(remaining.length>limit){const more=node('button','Show more');more.type='button';more.onclick=()=>{limit+=30;paint()};results.append(more)}
  };
- const reload=async()=>{const seq=++generation;status.textContent='Loading shared history…';refresh.disabled=true;try{const response=await (opts.load||load)(name);if(seq!==generation||!section.isConnected)return;if(!response?.agent_name){events=[];results.replaceChildren();status.textContent='No unique relationship found. Choose the exact saved profile.';return}events=Array.isArray(response.events)?response.events:[];paint()}catch(e){if(seq===generation){results.replaceChildren();status.textContent='Shared history unavailable. Refresh to retry; no records were deleted.'}}finally{if(seq===generation)refresh.disabled=false}};
- role.onchange=search.oninput=()=>{limit=20;paint()};refresh.onclick=reload;void reload();return section;
+ const updateLatest=message=>{if(opts.latestNoteTarget)opts.latestNoteTarget.textContent=message||latestNoteLabel(events)};
+ const reload=async(quiet=false)=>{
+  if(busy)return;busy=true;const seq=++generation;
+  if(!quiet){status.textContent='Loading shared history…';refresh.disabled=true}
+  try{
+   const response=await (opts.load||load)(name);
+   if(seq!==generation||!section.isConnected)return;
+   if(!response?.agent_name){events=[];signature=null;results.replaceChildren();status.textContent='No unique relationship found. Choose the exact saved profile.';updateLatest('Latest relationship note: unavailable');return}
+   const next=Array.isArray(response.events)?response.events:[],key=JSON.stringify(next);
+   if(key!==signature){events=next;signature=key;updateLatest();paint()}
+   else if(!quiet||!status.textContent.includes('Auto-sync on'))status.textContent=visible(events,role.value,search.value,opts.excludeIds||[]).length+' matching interactions · Auto-sync on'+(events.length===500?' · latest 500 returned':'');
+  }catch(e){if(seq===generation){status.textContent=signature===null?'Shared history unavailable. Refresh to retry.':'Connection interrupted · showing last synced notes; retrying automatically.';if(signature===null)updateLatest('Latest relationship note: unavailable — refresh to retry')}}
+  finally{busy=false;refresh.disabled=false}
+ };
+ role.onchange=search.oninput=()=>{limit=20;paint()};refresh.onclick=()=>reload(false);void reload();watch(section,reload,opts.active);return section;
 }
- root.SharedRelationshipHistory={mount,load,visible};
- if(typeof module==='object'&&module.exports)module.exports={visible};
+ root.SharedRelationshipHistory={mount,load,visible,watch};
+ if(typeof module==='object'&&module.exports)module.exports={visible,latestDatedNote,latestNoteLabel};
 })(typeof window!=='undefined'?window:globalThis);
