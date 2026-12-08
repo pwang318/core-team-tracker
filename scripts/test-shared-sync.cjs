@@ -21,6 +21,9 @@ vm.createContext(context);vm.runInContext(js,context);
  let fn=[...timers.values()].pop();timers.clear();await fn();
  assert(calls.includes('profiles')&&calls.includes('calls')&&calls.includes('assignments'),'Rapid distinct events retain all affected refreshes');
  calls=[];context.userTyping=true;await context.refreshLpSharedData('call_logs');assert.equal(timers.size,0);context.userTyping=false;await context.refreshLpSharedData('queued');fn=[...timers.values()].pop();timers.clear();await fn();assert(calls.includes('calls'),'Editing defers rather than discards events');
+ calls=[];context.document.hidden=true;await context.refreshLpSharedData('agent_profiles');assert.equal(timers.size,0);context.document.hidden=false;await context.refreshLpSharedData('poll');fn=[...timers.values()].pop();timers.clear();await fn();assert(calls.includes('profiles'),'Returning to a visible tab processes deferred updates');
+ calls=[];await context.refreshLpSharedData('poll');assert.equal(timers.size,0,'Duplicate focus/poll is suppressed');
+ assert(html.includes('},120000);\n}\nfunction initRealtimeSync()'),'Fallback polls every two minutes');
  context.window.__ctPowerBiImporting=true;await context.refreshLpSharedData('agent_profiles');assert.equal(timers.size,0);
  // A stalled response cannot leave the directory stuck on "Connecting".
  const apiCode=directory.slice(directory.indexOf('async function api('),directory.indexOf('function displayName('));

@@ -6448,22 +6448,24 @@ document.addEventListener("visibilitychange",function(){
 });
 // ── Shared RM/LP/DIRECTOR data refresh ──────────────────────────────────────────────────────
 // LP uploads the authoritative Power BI profile snapshot. All trackers read the same shared
-// Supabase tables. Realtime pushes refresh immediately when publication is enabled; a 60-second
+// Supabase tables. Realtime pushes refresh immediately when publication is enabled; a two-minute
 // shared-table poll covers missed events and environments where a table is not in the publication.
-var _sharedRealtimeTimer=null,_sharedPollTimer=null,_sharedRunning=false,_sharedDirty=new Set();
+var _sharedRealtimeTimer=null,_sharedPollTimer=null,_sharedRunning=false,_sharedDirty=new Set(),_sharedLastPoll=0;
 async function refreshLpSharedData(source){
+  if(source==="poll"&&!_sharedDirty.size&&Date.now()-_sharedLastPoll<15000)return;
   _sharedDirty.add(source);
-  if(userTyping||editingLpContact||_sharedRunning||window.__ctPowerBiImporting)return;
+  if(document.hidden||userTyping||editingLpContact||_sharedRunning||window.__ctPowerBiImporting)return;
   clearTimeout(_sharedRealtimeTimer);
   _sharedRealtimeTimer=setTimeout(async function(){
-    if(userTyping||editingLpContact||_sharedRunning||window.__ctPowerBiImporting)return;
+    if(document.hidden||userTyping||editingLpContact||_sharedRunning||window.__ctPowerBiImporting)return;
     _sharedRunning=true;
     var sources=new Set(_sharedDirty);_sharedDirty.clear();
     var has=function(name){return sources.has(name)};
     try{
-      var poll=has("poll"),allActivity=poll||["call_logs","lp_flags","amanda_activities","rm_lp_flags","rm_followups","break_breads","lp_scorecards","core_tasks"].some(has);
+      var poll=has("poll");if(poll)_sharedLastPoll=Date.now();
+      var allActivity=poll||["call_logs","lp_flags","amanda_activities","rm_lp_flags","rm_followups","break_breads","lp_scorecards","core_tasks"].some(has);
       // A completed Power BI import changes the entire roster, not only the dashboard.
-      // Clear all derived summaries on import-log events and on the 60-second fallback poll.
+      // Clear all derived summaries on import-log events and on the two-minute fallback poll.
       if(has("agent_profiles")||has("powerbi_import_log")||poll){
         contactCache={};
         if(typeof window.ctInvalidateLivePowerBi==="function")window.ctInvalidateLivePowerBi();
@@ -6503,7 +6505,7 @@ async function refreshLpSharedData(source){
 }
 function startSharedDataPolling(){
   if(_sharedPollTimer)return;
-  _sharedPollTimer=setInterval(function(){if(!document.hidden)refreshLpSharedData("poll")},30000);
+  _sharedPollTimer=setInterval(function(){if(!document.hidden)refreshLpSharedData("poll")},120000);
 }
 function initRealtimeSync(){
   if(typeof window.supabase==="undefined"||!window.supabase.createClient){
@@ -6518,7 +6520,7 @@ function initRealtimeSync(){
     });
     ch.subscribe(function(status){
       if(status==="SUBSCRIBED"){window._coreTeamRealtimeSubscribed=true;console.log("Realtime: LP tracker connected to shared RM/LP/Director tables.");}
-      else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED"){window._coreTeamRealtimeSubscribed=false;console.warn("Realtime: shared-table push unavailable ("+status+"); 30-second polling remains active.");}
+      else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED"){window._coreTeamRealtimeSubscribed=false;console.warn("Realtime: shared-table push unavailable ("+status+"); two-minute polling remains active.");}
     });
     window._coreTeamRealtimeClient=rtClient;window._coreTeamRealtimeChannel=ch;
   }catch(e){window._coreTeamRealtimeSubscribed=false;console.warn("Realtime setup failed; shared-data polling remains active:",e.message);}
