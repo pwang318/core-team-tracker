@@ -1,0 +1,292 @@
+/*
+ * Power BI → Amanda Reactivation reconciliation (shared by the LP and RM trackers).
+ *
+ * Business rule: LPs service productive relationships. An LP-assigned agent who is no longer on
+ * the latest complete Power BI report moves to LP "Unassigned" with Amanda as RM, categorized as
+ * Reactivation. Previous LP/RM, the date and the reason are kept in a ledger row so nothing is lost.
+ * Agents never return to an LP automatically; only the reintroduction step in Amanda's tracker does that.
+ *
+ * Storage (existing tables only, no schema change):
+ *   agent_assignments  lp -> 'Unassigned', rm -> 'Amanda' (conditional on the previous LP, so a
+ *                      concurrent manual change always wins)
+ *   rm_work_queue      owner 'Reactivation Ledger'  status reactivation | ready_for_lp | reactivated | exception | run
+ *                      owner 'Amanda' source 'Power BI Reactivation' status open -> outreach task
+ *   partner_directory  lp -> 'Unassigned', rm -> 'Amanda' for the same agent
+ * Profiles, production classification, contact details, notes and activity history are never written.
+ */
+(function(root,factory){
+  if(typeof module==="object"&&module.exports)module.exports=factory();
+  else root.CTReactivation=factory();
+})(typeof self!=="undefined"?self:this,function(){
+  "use strict";
+  var VERSION="2026-12-08.1";
+  var LPS=["Gavin","Jordan","Karen","Osgood","Said"];
+  var SOURCE="Power BI Reactivation";
+  var LEDGER_OWNER="Reactivation Ledger";
+  var REASON="Missing from Latest Power BI";
+  var TASK_TYPE="Reconnect Outreach"; // existing activity type, so logged outreach clears the task automatically
+  var TASKS_PER_DAY=8;
+  var LIVE_LEDGER=["reactivation","ready_for_lp"];
+  // Verified aliases: the same person written differently in Power BI and the tracker.
+  var VERIFIED_ALIASES={"heather minor":"heather henry minor"};
+  var STRATEGIC_NAMES=["lyndsay myers","micah myers","morgan stone","ian temple","brian pol","addie ashworth","katie mastroianni","jennifer mcintyre","keisha todhunter"];
+  var STRATEGIC_ORGS=[["rockford","Rockford"],["sam cooper","Sam Cooper Team"],["thrive","Thrive"]];
+  var EXCLUDED=["patrick klein","tina hoffman","tina hoffman rockford","rockford","rockford homes","rockford homes deron"];
+  var TERMINAL_LEAD=/not interested|denied|withdrawn|do not contact|does not qualify|bad phone|bad lead|fake/i;
+  var TRANSACTION_LEAD=/funding|pack out|pre-closing|pre closing|closing|under contract|clear to close/i;
+  var DAY=86400000;
+
+  function nameKey(value){
+    var s=String(value==null?"":value).normalize?String(value==null?"":value).normalize("NFKD"):String(value==null?"":value);
+    s=s.replace(/[̀-ͯ]/g,"").replace(/ /g," ").trim();
+    if(s.indexOf(",")>0){var parts=s.split(",");s=(parts.slice(1).join(" ")+" "+parts[0]);}
+    s=s.toLowerCase().replace(/[^a-z0-9 ]+/g," ").replace(/\b(jr|sr|ii|iii|iv|realtor)\b/g," ");
+    return s.replace(/\s+/g," ").trim();
+  }
+  // Middle initials are ignored ("Shayne D. Boyd" = "Shayne Boyd").
+  function looseKey(value){return nameKey(value).split(" ").filter(function(t){return t.length>1;}).join(" ");}
+  function canonicalKey(value){var k=looseKey(value);return VERIFIED_ALIASES[k]||k;}
+
+  function buildReportIndex(names){
+    var exact=new Set(),firstLast=new Map(),first=new Map(),list=[];
+    (names||[]).forEach(function(n){
+      var k=canonicalKey(n);if(!k)return;
+      list.push(String(n));exact.add(k);exact.add(nameKey(n));
+      var t=k.split(" "),fl=t[0]+"|"+t[t.length-1];
+      if(!firstLast.has(fl))firstLast.set(fl,[]);firstLast.get(fl).push(String(n));
+      if(!first.has(t[0]))first.set(t[0],[]);first.get(t[0]).push(String(n));
+    });
+    return {exact:exact,firstLast:firstLast,first:first,size:new Set(list.map(canonicalKey)).size,names:list};
+  }
+  // present | missing | uncertain (a probable match that a person must confirm before anything moves)
+  function matchAgent(name,index){
+    var k=canonicalKey(name);
+    if(!k)return {status:"uncertain",note:"Blank agent name"};
+    if(index.exact.has(k)||index.exact.has(nameKey(name)))return {status:"present",via:VERIFIED_ALIASES[looseKey(name)]?"verified alias":"name"};
+    var t=k.split(" ");
+    if(t.length===1&&index.first.has(t[0]))return {status:"uncertain",note:"First name only; Power BI has "+index.first.get(t[0]).join(", ")};
+    var fl=index.firstLast.get(t[0]+"|"+t[t.length-1]);
+    if(fl)return {status:"uncertain",note:"Probable match: "+fl.join(", ")};
+    // Hyphenated or compound surname written partly ("Heather Minor" vs "Heather Henry-Minor").
+    var partial=[];
+    index.firstLast.forEach(function(v,key){var p=key.split("|");if(p[0]===t[0]&&(p[1].indexOf(t[t.length-1])>=0||t[t.length-1].indexOf(p[1])>=0)&&Math.min(p[1].length,t[t.length-1].length)>=4)partial=partial.concat(v);});
+    if(partial.length)return {status:"uncertain",note:"Probable match: "+partial.join(", ")};
+    return {status:"missing"};
+  }
+
+  function strategicReason(name,profile){
+    var k=nameKey(name),p=profile||{};
+    for(var i=0;i<STRATEGIC_ORGS.length;i++){
+      var o=STRATEGIC_ORGS[i][0];
+      if(k.indexOf(o)>=0||String(p.brokerage||"").toLowerCase().indexOf(o)>=0)return "Strategic partner ("+STRATEGIC_ORGS[i][1]+")";
+    }
+    if(String(p.email||"").toLowerCase().indexOf("rockfordhomes")>=0)return "Strategic partner (Rockford)";
+    if(p.relationship_type==="strategic_partner")return "Strategic partner ("+(p.strategic_partner_category||"affiliate")+")";
+    if(STRATEGIC_NAMES.indexOf(k)>=0)return "Strategic / Director-owned relationship";
+    return "";
+  }
+  function isoDay(d){var x=d instanceof Date?d:new Date(d);return isNaN(x)?"":new Date(x.getTime()-x.getTimezoneOffset()*60000).toISOString().slice(0,10);}
+  function mondayOf(day){var d=new Date(day+"T12:00:00");var w=(d.getDay()+6)%7;d.setDate(d.getDate()-w);return isoDay(d);}
+  function businessDays(start,count){var out=[],d=new Date(start+"T12:00:00");while(out.length<count){if(d.getDay()!==0&&d.getDay()!==6)out.push(isoDay(d));d.setDate(d.getDate()+1);}return out;}
+  function parseLedger(row){try{var j=JSON.parse(row&&row.reason||"{}");return j&&typeof j==="object"?j:{};}catch(e){return {};}}
+  function levelRank(l){return {Channel:4,A:3,B:2,C:1}[l]||0;}
+  function priorityScore(a,p){
+    p=p||{};var lv=p.powerbi_level||a.level||p.tier||"";
+    var closes=Number(a.closed_past_year||p.closes_past_year||0),leads=Number(p.total_leads_past_year||0);
+    var score=levelRank(lv)*200+Math.min(closes,15)*40+Math.min(leads,40)*8;
+    var last=Date.parse(p.latest_close_date||p.latest_lead_date||"");
+    if(isFinite(last))score+=Math.max(0,120-Math.round((Date.now()-last)/DAY/3));
+    return Math.round(score);
+  }
+
+  /*
+   * Upload guard. A report may trigger reassignment only when it is complete, well-formed and not
+   * older than the last accepted report.
+   */
+  function validateReport(report,previousRun,opts){
+    opts=opts||{};var errors=[],warnings=[];
+    var need=["Agent","Level","Total Leads Past Year","Closed Past Year"];
+    if(report.headers){need.forEach(function(h){if(report.headers.indexOf(h)<0)errors.push("Missing required column: "+h);});}
+    var size=report.index.size;
+    if(size<(opts.minRows||50))errors.push("Only "+size+" named agents; a complete Power BI report has far more. Nothing was reassigned.");
+    if(previousRun&&previousRun.named&&size<Math.floor(previousRun.named*0.6))errors.push("Report has "+size+" agents versus "+previousRun.named+" in the last accepted report; it looks incomplete. Nothing was reassigned.");
+    if(previousRun&&previousRun.as_of&&report.asOf&&report.asOf<previousRun.as_of)errors.push("Report activity runs through "+report.asOf+", older than the last accepted report ("+previousRun.as_of+"). Nothing was reassigned.");
+    if(report.asOf&&opts.today){var age=(Date.parse(opts.today)-Date.parse(report.asOf))/DAY;if(age>21)errors.push("Newest activity in this report is "+report.asOf+" ("+Math.round(age)+" days old); upload a current export.");}
+    if(report.loanOfficers&&report.loanOfficers.length>1)warnings.push("Report includes more than one loan officer: "+report.loanOfficers.join(", "));
+    return {ok:!errors.length,errors:errors,warnings:warnings};
+  }
+
+  /* Pure planning step: who stays, who moves, who is protected, and what is uncertain. */
+  function plan(ctx,report,opts){
+    opts=opts||{};var today=opts.today||isoDay(new Date()),now=Date.parse(today+"T12:00:00");
+    var profiles=new Map();(ctx.profiles||[]).forEach(function(p){var k=canonicalKey(p.agent_name);if(!profiles.has(k))profiles.set(k,p);});
+    var leadsBy=new Map();(ctx.leads||[]).forEach(function(l){var k=canonicalKey(l.referral_partner_name);if(!k)return;if(!leadsBy.has(k))leadsBy.set(k,[]);leadsBy.get(k).push(l);});
+    var ledgerBy=new Map();(ctx.ledger||[]).forEach(function(r){if(r.status==="run")return;var k=canonicalKey(r.agent_name);if(!ledgerBy.has(k))ledgerBy.set(k,[]);ledgerBy.get(k).push(r);});
+    var flagsBy=new Set((ctx.flags||[]).filter(function(f){return !f.resolved;}).map(function(f){return canonicalKey(f.agent_name);}));
+    var followBy=new Map();(ctx.followups||[]).forEach(function(f){if(String(f.followup_date||"")>=today){var k=canonicalKey(f.agent_name);followBy.set(k,(followBy.get(k)||[]).concat(f.followup_date));}});
+    var lpRows=(ctx.assignments||[]).filter(function(a){return LPS.indexOf(a.lp)>=0;});
+    var before={};LPS.forEach(function(l){before[l]=0;});lpRows.forEach(function(a){before[a.lp]++;});
+    var out={present:[],moves:[],protected:[],uncertain:[],before:before,lpTotal:lpRows.length,reportSize:report.index.size,today:today};
+    lpRows.forEach(function(a){
+      var m=matchAgent(a.agent_name,report.index);
+      if(m.status==="present"){out.present.push({name:a.agent_name,lp:a.lp,via:m.via});return;}
+      if(m.status==="uncertain"){out.uncertain.push({name:a.agent_name,lp:a.lp,rm:a.rm||"",note:m.note});return;}
+      var k=canonicalKey(a.agent_name),p=profiles.get(k)||null,reasons=[];
+      var strat=strategicReason(a.agent_name,p)||(opts.strategicCheck?opts.strategicCheck(a.agent_name,p):"");
+      if(strat)reasons.push(strat);
+      if(EXCLUDED.indexOf(nameKey(a.agent_name))>=0)reasons.push("Excluded account");
+      if(p&&(p.relationship_status==="inactive"||p.display_name==="__HIDDEN__"||p.display_name==="__ROSTER_DELETE_V42__"))reasons.push("Archived / inactive relationship");
+      if(p&&p.do_not_contact)reasons.push("Do not contact");
+      (ledgerBy.get(k)||[]).forEach(function(r){if(r.status==="exception")reasons.push("Approved manual exception"+(parseLedger(r).note?": "+parseLedger(r).note:""));});
+      var leads=leadsBy.get(k)||[];
+      var txn=leads.filter(function(l){var t=Date.parse(l.last_update||l.date_added||"");return TRANSACTION_LEAD.test(l.status||"")&&isFinite(t)&&now-t<90*DAY;});
+      if(txn.length)reasons.push("Outstanding transaction ("+txn.map(function(l){return l.status+" "+String(l.last_update||l.date_added).slice(0,10);}).join("; ")+")");
+      var open=leads.filter(function(l){var t=Date.parse(l.last_update||l.date_added||"");return !TERMINAL_LEAD.test(l.status||"")&&!TRANSACTION_LEAD.test(l.status||"")&&isFinite(t)&&now-t<90*DAY;});
+      if(open.length)reasons.push("Active buyer opportunity ("+open.length+" open lead"+(open.length>1?"s":"")+" in the last 90 days)");
+      if(flagsBy.has(k))reasons.push("Unresolved LP flag");
+      if(followBy.has(k))reasons.push("Open LP follow-up due "+followBy.get(k).join(", "));
+      var item={name:a.agent_name,lp:a.lp,rm:a.rm||"",level:(p&&p.powerbi_level)||a.level||"",closed_past_year:Number(a.closed_past_year||(p&&p.closes_past_year)||0),
+        total_leads:Number(p&&p.total_leads_past_year||0),latest_lead:p&&p.latest_lead_date||"",latest_close:p&&p.latest_close_date||"",hasProfile:!!p,score:priorityScore(a,p),updated_at:a.updated_at||null};
+      if(reasons.length){item.reasons=reasons;out.protected.push(item);}else out.moves.push(item);
+    });
+    out.moves.sort(function(x,y){return y.score-x.score||x.name.localeCompare(y.name);});
+    var after={};LPS.forEach(function(l){after[l]=before[l];});out.moves.forEach(function(m){after[m.lp]--;});
+    out.after=after;out.lpTotalAfter=out.lpTotal-out.moves.length;
+    var cap=opts.maxShare||0.6;
+    out.blocked=out.lpTotal>0&&out.moves.length>Math.floor(out.lpTotal*cap)&&!opts.allowLargeMove?"This report would move "+out.moves.length+" of "+out.lpTotal+" LP relationships (more than "+Math.round(cap*100)+"%). Confirm the report is complete before running.":"";
+    // Outreach schedule: most productive history first, a steady number per business day.
+    var load={};(ctx.openTasks||[]).forEach(function(t){load[t.work_date]=(load[t.work_date]||0)+1;});
+    var days=businessDays(today,60),di=0;
+    out.moves.forEach(function(m){while(di<days.length&&(load[days[di]]||0)>=TASKS_PER_DAY)di++;m.task_date=days[Math.min(di,days.length-1)];load[m.task_date]=(load[m.task_date]||0)+1;});
+    return out;
+  }
+
+  async function pagedGet(api,path,max){
+    var rows=[],size=1000;max=max||20000;
+    for(var off=0;off<max;off+=size){
+      var page=await api.get(path+(path.indexOf("?")>=0?"&":"?")+"limit="+size+"&offset="+off);
+      if(!Array.isArray(page))throw new Error("Unexpected response reading "+path.split("?")[0]);
+      rows=rows.concat(page);if(page.length<size)return rows;
+    }
+    throw new Error("Too many rows reading "+path.split("?")[0]+"; stopped for safety.");
+  }
+  async function loadContext(api){
+    var q=encodeURIComponent;
+    var res=await Promise.all([
+      pagedGet(api,"agent_assignments?select=agent_name,lp,rm,level,closed_past_year,updated_at&order=agent_name.asc"),
+      pagedGet(api,"agent_profiles?select=agent_name,email,phone,brokerage,relationship_type,strategic_partner_category,relationship_status,display_name,do_not_contact,powerbi_last_seen_at,powerbi_level,tier,closes_past_year,total_leads_past_year,latest_lead_date,latest_close_date&order=agent_name.asc"),
+      pagedGet(api,"velocify_leads?select=referral_partner_name,status,date_added,last_update&order=date_added.desc"),
+      pagedGet(api,"rm_followups?select=agent_name,lp,followup_date&order=id.asc").catch(function(){return [];}),
+      pagedGet(api,"lp_flags?select=agent_name,lp,resolved&resolved=eq.false&order=id.asc").catch(function(){return [];}),
+      pagedGet(api,"rm_work_queue?select=id,agent_name,agent_key,status,reason,tier,work_date,created_at&owner=eq."+q(LEDGER_OWNER)+"&order=created_at.asc"),
+      pagedGet(api,"rm_work_queue?select=id,agent_name,agent_key,work_date,status&owner=eq.Amanda&source=eq."+q(SOURCE)+"&status=eq.open&order=work_date.asc"),
+      pagedGet(api,"partner_directory?select=id,name,lp,rm,archived&order=name.asc").catch(function(){return [];})
+    ]);
+    return {assignments:res[0],profiles:res[1],leads:res[2],followups:res[3],flags:res[4],ledger:res[5],openTasks:res[6],directory:res[7]};
+  }
+  function lastRun(ctx){
+    var runs=(ctx.ledger||[]).filter(function(r){return r.status==="run";}).map(parseLedger).filter(function(r){return r.named;});
+    return runs.length?runs[runs.length-1]:null;
+  }
+  // Report from the rows of an upload (array of objects keyed by Power BI column header).
+  function reportFromRows(rows){
+    var names=[],asOf="",los=new Set(),headers=null;
+    (rows||[]).forEach(function(r){
+      if(!headers)headers=Object.keys(r||{});
+      var n=String(r&&r["Agent"]||"").trim();if(!n||/^agent$|^nan$/i.test(n))return;names.push(n);
+      if(r["LO"])los.add(String(r["LO"]).trim().toUpperCase());
+      ["Latest Lead (In Velocify)","Latest File Started","Latest Contract","Latest Close"].forEach(function(c){var d=excelDay(r[c]);if(d&&d>asOf)asOf=d;});
+    });
+    return {index:buildReportIndex(names),asOf:asOf,headers:headers,loanOfficers:Array.from(los),source:"upload"};
+  }
+  function excelDay(v){
+    if(v==null||v==="")return "";
+    var d=v instanceof Date?v:(typeof v==="number"&&v>20000?new Date(Math.round((v-25569)*DAY)):new Date(v));
+    return isNaN(d)||d.getFullYear()<1990?"":d.toISOString().slice(0,10);
+  }
+  // Report from the population the last upload stamped on agent_profiles (same 140 rows as the file).
+  function reportFromProfiles(profiles){
+    var stamps=(profiles||[]).map(function(p){return Date.parse(p.powerbi_last_seen_at||"");}).filter(isFinite);
+    if(!stamps.length)return {index:buildReportIndex([]),asOf:"",source:"profiles"};
+    var latest=Math.max.apply(null,stamps),pop=(profiles||[]).filter(function(p){var t=Date.parse(p.powerbi_last_seen_at||"");return isFinite(t)&&latest-t<5*60000;});
+    var asOf="";pop.forEach(function(p){[p.latest_lead_date,p.latest_close_date].forEach(function(d){d=String(d||"").slice(0,10);if(d>asOf)asOf=d;});});
+    return {index:buildReportIndex(pop.map(function(p){return p.agent_name;})),asOf:asOf,stamp:new Date(latest).toISOString(),source:"profiles"};
+  }
+
+  async function execute(api,planned,report,opts){
+    opts=opts||{};var nowIso=new Date().toISOString(),today=planned.today,week=mondayOf(today);
+    var ctx=opts.ctx||{},ledger=ctx.ledger||[],openTasks=ctx.openTasks||[],directory=ctx.directory||[];
+    var result={moved:[],skipped:[],errors:[],tasksCreated:0,tasksExisting:0};
+    if(planned.blocked)throw new Error(planned.blocked);
+    for(var i=0;i<planned.moves.length;i++){
+      var m=planned.moves[i],key=canonicalKey(m.name);
+      try{
+        var live=ledger.filter(function(r){return canonicalKey(r.agent_name)===key&&LIVE_LEDGER.indexOf(r.status)>=0;});
+        if(!live.length){
+          var entry={v:1,category:"Reactivation",reason:REASON,previous_lp:m.lp,previous_rm:m.rm||"Unassigned",new_rm:"Amanda",reassigned_at:nowIso,
+            report_as_of:report.asOf||"",report_rows:planned.reportSize,historical_level:m.level,closed_past_year:m.closed_past_year,total_leads:m.total_leads,latest_lead:m.latest_lead,latest_close:m.latest_close};
+          var led=await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:m.name,agent_key:key,source:SOURCE,activity_type:"Reactivation",status:"reactivation",
+            reason:JSON.stringify(entry),tier:m.level||null,priority_score:m.score,work_date:today,week_start:week});
+          if(!Array.isArray(led)||!led.length)throw new Error("Reactivation history could not be verified");
+          ledger.push(led[0]);
+        }
+        var hasTask=openTasks.some(function(t){return canonicalKey(t.agent_name)===key;});
+        if(!hasTask){
+          var task=await api.post("rm_work_queue",{owner:"Amanda",agent_name:m.name,agent_key:key,source:SOURCE,activity_type:TASK_TYPE,status:"open",
+            reason:"Reactivation · "+REASON+" · previously "+m.lp+"'s"+(m.level?" ("+m.level+")":"")+". Have a real conversation; a voicemail or unanswered text is not reactivation.",
+            tier:m.level||null,priority_score:m.score,work_date:m.task_date,week_start:mondayOf(m.task_date)});
+          if(!Array.isArray(task)||!task.length)throw new Error("Outreach task could not be verified");
+          openTasks.push(task[0]);result.tasksCreated++;
+        }else result.tasksExisting++;
+        // Conditional on the previous LP: if someone changed this agent meanwhile, their change wins.
+        var changed=await api.patch("agent_assignments?agent_name=eq."+encodeURIComponent(m.name)+"&lp=eq."+encodeURIComponent(m.lp),{lp:"Unassigned",rm:"Amanda",updated_at:nowIso});
+        if(!Array.isArray(changed)||changed.length!==1){result.skipped.push({name:m.name,lp:m.lp,why:"Assignment changed by someone else during the run; left as is"});continue;}
+        directory.filter(function(d){return canonicalKey(d.name)===key&&!d.archived&&d.lp===m.lp;}).forEach(function(d){d._update=true;});
+        for(var j=0;j<directory.length;j++){var d=directory[j];if(!d._update)continue;delete d._update;
+          await api.patch("partner_directory?id=eq."+encodeURIComponent(d.id)+"&lp=eq."+encodeURIComponent(m.lp),{lp:"Unassigned",rm:"Amanda"}).catch(function(e){result.errors.push({name:m.name,error:"Directory: "+e.message});});}
+        result.moved.push({name:m.name,previous_lp:m.lp,previous_rm:m.rm||"Unassigned",new_rm:"Amanda",level:m.level,task_date:m.task_date});
+      }catch(e){result.errors.push({name:m.name,error:String(e&&e.message||e)});}
+    }
+    var runEntry={v:1,run_at:nowIso,named:planned.reportSize,as_of:report.asOf||"",source:report.source,stamp:report.stamp||"",lp_before:planned.before,lp_total_before:planned.lpTotal,
+      moved:result.moved.length,protected:planned.protected.length,uncertain:planned.uncertain.length,errors:result.errors.length,module:VERSION};
+    try{await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:"Power BI reconciliation run",agent_key:"__run__"+nowIso,source:SOURCE,activity_type:"Reconciliation Run",status:"run",reason:JSON.stringify(runEntry),work_date:today,week_start:week,priority_score:0});}
+    catch(e){result.errors.push({name:"(run log)",error:e.message});}
+    return result;
+  }
+
+  /* One call for both the upload hook and the manual Admin button. */
+  async function reconcile(api,opts){
+    opts=opts||{};var ctx=await loadContext(api);
+    var report=opts.rows?reportFromRows(opts.rows):reportFromProfiles(ctx.profiles);
+    var check=validateReport(report,lastRun(ctx),{today:opts.today||isoDay(new Date())});
+    var planned=plan(ctx,report,{today:opts.today,strategicCheck:opts.strategicCheck,allowLargeMove:opts.allowLargeMove});
+    var out={report:{size:report.index.size,asOf:report.asOf,source:report.source,stamp:report.stamp||""},check:check,plan:planned,result:null};
+    if(!check.ok||opts.dryRun||planned.blocked)return out;
+    out.result=await execute(api,planned,report,{ctx:ctx});
+    var fresh=await pagedGet(api,"agent_assignments?select=agent_name,lp&order=agent_name.asc");
+    var verified={};LPS.forEach(function(l){verified[l]=0;});fresh.forEach(function(a){if(LPS.indexOf(a.lp)>=0)verified[a.lp]++;});
+    out.verifiedAfter=verified;out.verifiedTotal=LPS.reduce(function(s,l){return s+verified[l];},0);
+    return out;
+  }
+
+  /* RM-side helpers used by Amanda's dashboard. */
+  function stageFor(entry,ledgerRow,acts,leads){
+    var since=String(entry.reassigned_at||ledgerRow.created_at||"").slice(0,10);
+    var meaningful=(acts||[]).filter(function(a){return String(a.act_date||"")>=since&&a._meaningful;});
+    var referrals=(leads||[]).filter(function(l){return String(l.date_added||"").slice(0,10)>=since;});
+    var stage=ledgerRow.status==="reactivated"?"Reactivated":ledgerRow.status==="ready_for_lp"?"Ready for LP introduction":meaningful.length>=2?"Rebuilding":meaningful.length===1?"Meaningful conversation":"Not yet reached";
+    return {stage:stage,meaningful:meaningful.length,referrals:referrals.length,lastMeaningful:meaningful.map(function(a){return a.act_date;}).sort().pop()||""};
+  }
+  function outreachStrategy(entry){
+    var lv=entry.historical_level,c=Number(entry.closed_past_year||0);
+    if(lv==="A"||lv==="Channel"||c>=4)return "High-value lapse: call personally, ask what changed and whether another lender is involved; offer a meeting.";
+    if(lv==="B"||c>=2)return "Proven producer: call with a market update and a concrete offer (pre-approval turnaround, co-marketing).";
+    if(c>=1||Number(entry.total_leads||0)>0)return "Past referrer: personal call or text referencing the last file; ask about current buyers.";
+    return "Light history: introduce yourself as their RM, confirm they are active, and learn how they work buyers.";
+  }
+
+  return {VERSION:VERSION,LPS:LPS,SOURCE:SOURCE,LEDGER_OWNER:LEDGER_OWNER,REASON:REASON,TASK_TYPE:TASK_TYPE,
+    nameKey:nameKey,looseKey:looseKey,canonicalKey:canonicalKey,buildReportIndex:buildReportIndex,matchAgent:matchAgent,strategicReason:strategicReason,
+    validateReport:validateReport,plan:plan,execute:execute,reconcile:reconcile,loadContext:loadContext,reportFromRows:reportFromRows,reportFromProfiles:reportFromProfiles,
+    parseLedger:parseLedger,stageFor:stageFor,outreachStrategy:outreachStrategy,priorityScore:priorityScore,businessDays:businessDays,mondayOf:mondayOf,isoDay:isoDay,lastRun:lastRun};
+});

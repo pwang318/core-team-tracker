@@ -1,0 +1,123 @@
+'use strict';
+// Power BI → Amanda Reactivation reconciliation: matching, protections, guards and idempotency.
+const assert=require('node:assert/strict');
+const R=require('../core/powerbi-reactivation.js');
+
+// Name normalization and verified aliases
+assert.equal(R.canonicalKey('SHAYNE D. BOYD'),R.canonicalKey('Shayne Boyd'));
+assert.equal(R.canonicalKey('Heather Minor'),R.canonicalKey('HEATHER HENRY-MINOR'));
+assert.equal(R.canonicalKey('HEATHER HENRY- MINOR'),R.canonicalKey('Heather Henry-Minor'));
+assert.equal(R.canonicalKey('Payne, Donald Jr.'),R.canonicalKey('DONALD PAYNE JR'));
+assert.equal(R.canonicalKey('  José   García '),'jose garcia');
+
+const idx=R.buildReportIndex(['MEGAN LYNCH','SHAYNE BOYD','HEATHER HENRY-MINOR','YVETTA HARRISON','YVETTE HARRISON','KATHERINE DE LA ROSA']);
+assert.equal(R.matchAgent('Megan  Lynch',idx).status,'present');
+assert.equal(R.matchAgent('Shayne D. Boyd',idx).status,'present');
+assert.equal(R.matchAgent('Heather Minor',idx).status,'present');
+assert.equal(R.matchAgent('Yvetta',idx).status,'uncertain','first-name-only records are never moved automatically');
+assert.equal(R.matchAgent('Katherine Rosa',idx).status,'uncertain');
+assert.equal(R.matchAgent('Calum Dilbert',idx).status,'missing');
+
+// Planning
+const many=Array.from({length:60},(_,i)=>'PRESENT AGENT '+i);
+const report={index:R.buildReportIndex(many.concat(['MEGAN LYNCH'])),asOf:'2026-12-03',source:'test'};
+const today='2026-12-08';
+const ctx={
+ assignments:[
+  {agent_name:'Megan Lynch',lp:'Gavin',rm:'Nyny',level:'A'},
+  {agent_name:'Lapsed Producer',lp:'Gavin',rm:'Nyny',level:'A',closed_past_year:5},
+  {agent_name:'Lapsed Small',lp:'Karen',rm:null,level:'C'},
+  {agent_name:'Builder Pat',lp:'Said',rm:'Nyny',level:'C'},
+  {agent_name:'Sam Cooper Teammate',lp:'Said',rm:'Nyny',level:'C'},
+  {agent_name:'Gone Inactive',lp:'Jordan',rm:'Amanda',level:'C'},
+  {agent_name:'Open Buyer',lp:'Osgood',rm:'Amanda',level:'B'},
+  {agent_name:'Closing Soon',lp:'Osgood',rm:'Amanda',level:'B'},
+  {agent_name:'Old Funding',lp:'Osgood',rm:'Amanda',level:'C'},
+  {agent_name:'Flagged Agent',lp:'Karen',rm:'Amanda',level:'C'},
+  {agent_name:'Excepted Agent',lp:'Karen',rm:'Amanda',level:'C'},
+  {agent_name:'Already Amanda',lp:'Unassigned',rm:'Amanda',level:'C'},
+  {agent_name:'Removed One',lp:'__REMOVED__',rm:'Amanda',level:'C'},
+  ...many.slice(0,40).map(n=>({agent_name:n,lp:'Jordan',rm:'Amanda',level:'C'}))
+ ],
+ profiles:[
+  {agent_name:'Builder Pat',relationship_type:'strategic_partner',strategic_partner_category:'Builder / Developer'},
+  {agent_name:'Sam Cooper Teammate',brokerage:'Sam Cooper Team'},
+  {agent_name:'Gone Inactive',relationship_status:'inactive'},
+  {agent_name:'Lapsed Producer',powerbi_level:'A',closes_past_year:5,total_leads_past_year:12,latest_close_date:'2026-05-01'}
+ ],
+ leads:[
+  {referral_partner_name:'Open Buyer',status:'Nurture - Contacted',last_update:'2026-11-20'},
+  {referral_partner_name:'Closing Soon',status:'Pre-Closing',last_update:'2026-11-30'},
+  {referral_partner_name:'Old Funding',status:'Funding',last_update:'2026-04-13'},
+  {referral_partner_name:'Lapsed Small',status:'Application Withdrawn',last_update:'2026-11-30'}
+ ],
+ flags:[{agent_name:'Flagged Agent',resolved:false}],
+ followups:[],
+ ledger:[{agent_name:'Excepted Agent',status:'exception',reason:JSON.stringify({note:'Director approved'})}],
+ openTasks:[],directory:[{id:1,name:'LAPSED PRODUCER',lp:'Gavin',rm:'Nyny',archived:false}]
+};
+const p=R.plan(ctx,report,{today});
+const names=a=>a.map(x=>x.name).sort();
+assert.deepEqual(names(p.moves),['Lapsed Producer','Lapsed Small','Old Funding']);
+assert.deepEqual(names(p.protected),['Builder Pat','Closing Soon','Excepted Agent','Flagged Agent','Gone Inactive','Open Buyer','Sam Cooper Teammate']);
+assert.equal(p.moves[0].name,'Lapsed Producer','historically productive relationships come first');
+assert.equal(p.lpTotal,51);assert.equal(p.lpTotalAfter,48);
+assert.equal(p.after.Gavin,p.before.Gavin-1);
+assert.equal(p.blocked,'');
+assert.equal(p.moves[0].task_date,'2026-12-08');
+
+// Guards
+assert.equal(R.validateReport(report,null,{today}).ok,true);
+assert.equal(R.validateReport({index:R.buildReportIndex(['A B','C D']),asOf:'2026-12-03'},null,{today}).ok,false,'tiny/partial upload is rejected');
+assert.equal(R.validateReport(report,{named:140,as_of:'2026-12-03'},{today}).ok,false,'far fewer rows than last accepted report is rejected');
+assert.equal(R.validateReport({index:R.buildReportIndex(many.concat(many.map(n=>n+' X'))),asOf:'2026-11-01'},{named:100,as_of:'2026-12-03'},{today}).ok,false,'older report is rejected');
+assert.equal(R.validateReport({index:R.buildReportIndex(many),asOf:'2026-12-03',headers:['Agent','Level']},null,{today}).ok,false,'malformed upload is rejected');
+const mass=R.plan(ctx,{index:R.buildReportIndex(Array.from({length:60},(_,i)=>'OTHER '+i)),asOf:'2026-12-03'},{today});
+assert.ok(mass.blocked,'mass reassignment requires confirmation');
+
+// Execution is idempotent: a second run creates no duplicate history, tasks or assignments.
+function fakeApi(state){
+ const rows=state;let id=100;
+ const match=(r,q)=>q.every(([k,v])=>String(r[k])===v);
+ const parse=path=>{const [t,qs]=path.split('?');const q=[];(qs||'').split('&').forEach(s=>{const m=s.match(/^([a-z_]+)=eq\.(.*)$/);if(m)q.push([m[1],decodeURIComponent(m[2])]);});return {t,q};};
+ return {
+  async get(path){const {t,q}=parse(path);if(/offset=([1-9])/.test(path))return [];return (rows[t]||[]).filter(r=>match(r,q)).map(r=>({...r}));},
+  async post(path,body){const {t}=parse(path);const r={id:id++,created_at:new Date().toISOString(),...body};(rows[t]=rows[t]||[]).push(r);return [r];},
+  async patch(path,body){const {t,q}=parse(path);const hit=(rows[t]||[]).filter(r=>match(r,q));hit.forEach(r=>Object.assign(r,body));return hit.map(r=>({...r}));}
+ };
+}
+(async()=>{
+ const state={agent_assignments:JSON.parse(JSON.stringify(ctx.assignments)),agent_profiles:ctx.profiles,velocify_leads:ctx.leads,rm_followups:[],lp_flags:ctx.flags.map(f=>({...f,lp:'Karen'})),
+  rm_work_queue:[{id:1,owner:'Reactivation Ledger',agent_name:'Excepted Agent',status:'exception',reason:'{}'}],partner_directory:ctx.directory};
+ const api=fakeApi(state);
+ const rows=many.concat(['MEGAN LYNCH']).map(n=>({LO:'DANIEL SA',Agent:n,Level:'C','Total Leads Past Year':1,'Closed Past Year':0,'Latest Lead (In Velocify)':'2026-12-03'}));
+ const first=await R.reconcile(api,{rows,today});
+ assert.equal(first.check.ok,true,first.check.errors.join('; '));
+ assert.equal(first.result.moved.length,3);assert.equal(first.result.errors.length,0,JSON.stringify(first.result.errors));
+ const lapsed=state.agent_assignments.find(a=>a.agent_name==='Lapsed Producer');
+ assert.equal(lapsed.lp,'Unassigned');assert.equal(lapsed.rm,'Amanda');assert.equal(lapsed.level,'A','production classification preserved');
+ const led=state.rm_work_queue.find(r=>r.owner==='Reactivation Ledger'&&r.agent_name==='Lapsed Producer');
+ const entry=R.parseLedger(led);
+ assert.equal(entry.previous_lp,'Gavin');assert.equal(entry.previous_rm,'Nyny');assert.equal(entry.reason,'Missing from Latest Power BI');assert.ok(entry.reassigned_at);
+ assert.equal(state.partner_directory[0].lp,'Unassigned');
+ const tasks=()=>state.rm_work_queue.filter(r=>r.owner==='Amanda'&&r.source===R.SOURCE&&r.status==='open');
+ assert.equal(tasks().length,3);
+ assert.equal(first.verifiedTotal,first.plan.lpTotalAfter);
+ const second=await R.reconcile(api,{rows,today});
+ assert.equal(second.plan.moves.length,0,'a repeated upload moves nobody again');
+ assert.equal(tasks().length,3,'no duplicate outreach tasks');
+ assert.equal(state.rm_work_queue.filter(r=>r.owner==='Reactivation Ledger'&&r.status==='reactivation').length,3,'no duplicate history');
+ // Reappearing on Power BI does not return the agent to an LP.
+ const back=await R.reconcile(api,{rows:rows.concat([{LO:'DANIEL SA',Agent:'LAPSED PRODUCER',Level:'A','Total Leads Past Year':3,'Closed Past Year':1,'Latest Lead (In Velocify)':'2026-12-05'}]),today});
+ assert.equal(state.agent_assignments.find(a=>a.agent_name==='Lapsed Producer').lp,'Unassigned');
+ assert.equal(back.plan.moves.length,0);
+ // A concurrent manual LP change wins.
+ const s2={...state,agent_assignments:[{agent_name:'Race Agent',lp:'Karen',rm:'Amanda',level:'C'},...many.slice(0,40).map(n=>({agent_name:n,lp:'Jordan',rm:'Amanda',level:'C'}))],rm_work_queue:[]};
+ const api2=fakeApi(s2);const realPatch=api2.patch;
+ api2.patch=async(path,body)=>{if(path.startsWith('agent_assignments')){s2.agent_assignments[0].lp='Said';}return realPatch(path,body);};
+ const race=await R.reconcile(api2,{rows,today});
+ assert.equal(race.result.skipped.length,1);assert.equal(s2.agent_assignments[0].lp,'Said');
+ // Strategy text by history
+ assert.match(R.outreachStrategy({historical_level:'A'}),/High-value/);
+ console.log('powerbi-reactivation tests passed');
+})().catch(e=>{console.error(e);process.exit(1);});
