@@ -150,6 +150,19 @@ function fakeApi(state){
  const d2=await R.reconcile(api3,{rows:dupRows,today});
  assert.equal(d2.plan.duplicates.length,0);assert.equal(s3.rm_work_queue.filter(r=>r.status==='merged').length,3,'merges happen once');
  assert.equal(R.canonicalKey('Present Agent 1')===R.canonicalKey('Present Agent 2'),false,'digits are not treated as initials');
+ // Director-approved restores: only the named agents come back, once, to the named LP.
+ const s4={agent_assignments:[{agent_name:'Claudia Chueco',lp:'__REMOVED__',rm:'Amanda',level:'C'},{agent_name:'Elton Nguyen',lp:'__REMOVED__',rm:'Amanda',level:'C'},{agent_name:'Kerri Hensel',lp:'__REMOVED__',rm:'Amanda',level:'C'},
+   ...many.slice(0,40).map(n=>({agent_name:n,lp:'Jordan',rm:'Amanda',level:'C'}))],
+  agent_profiles:[{agent_name:'Claudia Chueco',relationship_status:'inactive'},{agent_name:'Kerri Hensel',relationship_status:'inactive'}],velocify_leads:[],rm_followups:[],lp_flags:[],rm_work_queue:[],
+  partner_directory:[{id:3,name:'Claudia Chueco',lp:'Karen',archived:false}]};
+ const api4=fakeApi(s4);
+ const rRows=rows.concat(['CLAUDIA CHUECO','ELTON NGUYEN','KERRI HENSEL'].map(n=>({LO:'DANIEL SA',Agent:n,Level:'C','Total Leads Past Year':1,'Closed Past Year':0,'Latest Lead (In Velocify)':'2026-12-03'})));
+ const r1=await R.reconcile(api4,{rows:rRows,today});
+ const lp4=n=>s4.agent_assignments.find(a=>a.agent_name===n).lp;
+ assert.equal(lp4('Claudia Chueco'),'Karen');assert.equal(lp4('Elton Nguyen'),'Osgood');assert.equal(lp4('Kerri Hensel'),'__REMOVED__','unapproved archived agents stay off the roster');
+ assert.equal(s4.agent_profiles[0].relationship_status,'active');assert.equal(s4.agent_profiles[1].relationship_status,'inactive');
+ assert.equal(r1.plan.after.Karen,r1.plan.before.Karen+1);assert.equal(r1.verifiedTotal,r1.plan.lpTotalAfter);
+ const r2=await R.reconcile(api4,{rows:rRows,today});assert.equal(r2.plan.restores.length,0,'restores happen once');
  // Strategy text by history
  assert.match(R.outreachStrategy({historical_level:'A'}),/High-value/);
  console.log('powerbi-reactivation tests passed');

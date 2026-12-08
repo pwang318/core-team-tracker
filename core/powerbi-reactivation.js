@@ -28,6 +28,9 @@
   var TASKS_PER_DAY=8;
   var LIVE_LEDGER=["reactivation","ready_for_lp","director"];
   var DIRECTOR="Nyny";
+  // Director-approved restores (12/8/2026): archived agents on Power BI who still work with this LP.
+  // Every other archived Power BI agent stays off the roster (no longer with us, or with another LO).
+  var APPROVED_RESTORES={"claudia chueco":"Karen","elton nguyen":"Osgood"};
   // Verified aliases: the same person written differently in Power BI and the tracker.
   var VERIFIED_ALIASES={"heather minor":"heather henry minor","heather minier":"heather henry minor","yvetta":"yvetta harrison","slavi jordanov":"slavisha jordanov","sasha antonova":"alexandra antonova"};
   var STRATEGIC_NAMES=["lyndsay myers","micah myers","morgan stone","ian temple","brian pol","addie ashworth","katie mastroianni","jennifer mcintyre","keisha todhunter"];
@@ -187,7 +190,14 @@
     out.moves.sort(function(x,y){return y.score-x.score||x.name.localeCompare(y.name);});
     var after={};LPS.forEach(function(l){after[l]=before[l];});out.moves.forEach(function(m){after[m.lp]--;});
     var retiredLp=0;duplicates.forEach(function(d){d.retire.forEach(function(r){if(LPS.indexOf(r.lp)>=0){after[r.lp]--;retiredLp++;}});});
-    out.after=after;out.lpTotalAfter=out.lpTotal-out.moves.length-retiredLp;
+    // Approved restores: only rows currently __REMOVED__, on the report, with no live assignment elsewhere.
+    var restoreMap=opts.restores||APPROVED_RESTORES,live=new Set();
+    (ctx.assignments||[]).forEach(function(a){if(a.lp!=="__REMOVED__")live.add(canonicalKey(a.agent_name));});
+    out.restores=[];var seenR=new Set();
+    (ctx.assignments||[]).forEach(function(a){var k=canonicalKey(a.agent_name),lp=restoreMap[k];
+      if(!lp||a.lp!=="__REMOVED__"||live.has(k)||seenR.has(k)||matchAgent(a.agent_name,report.index).status!=="present")return;
+      seenR.add(k);out.restores.push({name:a.agent_name,lp:lp,rm:a.rm||"",level:a.level||""});after[lp]++;});
+    out.after=after;out.lpTotalAfter=out.lpTotal-out.moves.length-retiredLp+out.restores.length;
     var cap=opts.maxShare||0.6;
     out.blocked=out.lpTotal>0&&out.moves.length>Math.floor(out.lpTotal*cap)&&!opts.allowLargeMove?"This report would move "+out.moves.length+" of "+out.lpTotal+" LP relationships (more than "+Math.round(cap*100)+"%). Confirm the report is complete before running.":"";
     // Outreach schedule: most productive history first, a steady number per business day.
@@ -256,7 +266,22 @@
     var ctx=opts.ctx||{},ledger=ctx.ledger||[],openTasks=ctx.openTasks||[],directory=ctx.directory||[];
     var result={moved:[],skipped:[],errors:[],tasksCreated:0,tasksExisting:0};
     if(planned.blocked)throw new Error(planned.blocked);
-    result.merged=[];
+    result.merged=[];result.restored=[];
+    for(var qi=0;qi<(planned.restores||[]).length;qi++){
+      var q=planned.restores[qi];
+      try{
+        var rl=await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:q.name,agent_key:canonicalKey(q.name),source:SOURCE,activity_type:"Restored to LP",status:"restored",
+          reason:JSON.stringify({v:1,category:"Director-approved restore",restored_lp:q.lp,previous_lp:"__REMOVED__",restored_at:nowIso}),tier:q.level||null,priority_score:0,work_date:today,week_start:week});
+        if(!Array.isArray(rl)||!rl.length)throw new Error("Restore history could not be verified");
+        var back=await api.patch("agent_assignments?agent_name=eq."+encodeURIComponent(q.name)+"&lp=eq.__REMOVED__",{lp:q.lp,updated_at:nowIso});
+        if(!Array.isArray(back)||back.length!==1){await api.patch("rm_work_queue?id=eq."+encodeURIComponent(rl[0].id),{status:"superseded"}).catch(function(){});result.skipped.push({name:q.name,why:"Changed by someone else during the run; not restored"});continue;}
+        // Un-archive the shared profile so the directory and trackers show the agent again.
+        await api.patch("agent_profiles?agent_name=eq."+encodeURIComponent(q.name),{relationship_status:"active"}).catch(function(e){result.errors.push({name:q.name,error:"Profile: "+e.message});});
+        for(var dq=0;dq<directory.length;dq++){var dr=directory[dq];if(canonicalKey(dr.name)===canonicalKey(q.name))
+          await api.patch("partner_directory?id=eq."+encodeURIComponent(dr.id),{archived:false,lp:q.lp}).catch(function(e){result.errors.push({name:q.name,error:"Directory: "+e.message});});}
+        result.restored.push({name:q.name,lp:q.lp});
+      }catch(e){result.errors.push({name:q.name,error:String(e&&e.message||e)});}
+    }
     for(var di=0;di<(planned.duplicates||[]).length;di++){
       var dup=planned.duplicates[di];
       for(var ri=0;ri<dup.retire.length;ri++){
@@ -312,7 +337,7 @@
       }catch(e){result.errors.push({name:m.name,error:String(e&&e.message||e)});}
     }
     var runEntry={v:1,run_at:nowIso,named:planned.reportSize,as_of:report.asOf||"",source:report.source,stamp:report.stamp||"",lp_before:planned.before,lp_total_before:planned.lpTotal,
-      moved:result.moved.length,merged:(result.merged||[]).length,protected:planned.protected.length,uncertain:planned.uncertain.length,errors:result.errors.length,module:VERSION};
+      moved:result.moved.length,merged:(result.merged||[]).length,restored:(result.restored||[]).length,protected:planned.protected.length,uncertain:planned.uncertain.length,errors:result.errors.length,module:VERSION};
     try{await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:"Power BI reconciliation run",agent_key:"__run__"+nowIso,source:SOURCE,activity_type:"Reconciliation Run",status:"run",reason:JSON.stringify(runEntry),work_date:today,week_start:week,priority_score:0});}
     catch(e){result.errors.push({name:"(run log)",error:e.message});}
     return result;
