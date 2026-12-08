@@ -4,7 +4,7 @@
 const node=(tag,text)=>{const x=document.createElement(tag);if(text!=null)x.textContent=String(text);return x};
 function visible(events,role,query,excluded=[]){
  const ids=new Set(excluded),q=String(query||'').toLowerCase().trim();
- return events.filter(x=>!ids.has(x.id)&&(role==='All'||x.role===role)&&(!q||[x.date,x.author,x.type,x.sentiment,x.category,x.summary,x.intelligence,x.recommendation,x.action,x.action_owner,x.resolution].filter(Boolean).join(' ').toLowerCase().includes(q))).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(a.id).localeCompare(String(b.id)));
+ return events.filter(x=>!ids.has(x.id)&&(role==='All'||x.role===role)&&(!q||[x.date,x.author,x.type,x.sentiment,x.category,clean(x.summary),clean(x.intelligence),clean(x.recommendation),clean(x.action),x.action_owner,clean(x.resolution)].filter(Boolean).join(' ').toLowerCase().includes(q))).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(a.id).localeCompare(String(b.id)));
 }
 async function load(name){
  if(typeof SB_URL==='undefined'||typeof SB_KEY==='undefined')throw Error('Shared service unavailable');
@@ -13,10 +13,12 @@ async function load(name){
  return r.json();
 }
 
+// Presentation only: retain saved notes and internal transaction metadata unchanged.
 function clean(value){
  const raw=String(value||"");
- const out=raw.replace(/\[(?:TXN_[A-Z0-9_]+|RM_OWNER):[^\]]*\]/g,"").trim();
- return /\[TXN_/.test(raw)?out.split(/\s*\|\s*/).filter(Boolean).join("\n"):out;
+ const metadata=/\[(?:TXN_[A-Z0-9_]+|TUE_[A-Z0-9_]+|TUESDAY_LISTING|TUESDAY_EXECUTOR|FUNDED_[A-Z0-9_]+|POWERBI_[A-Z0-9_]+|PROSPECT_[A-Z0-9_]+|RM_OWNER|RM_ATTENDEES|LP_ATTENDEES?|ACTIVITY_OWNER|RELATIONSHIP_OWNER|RELATIONSHIP_OPP|NEXT_STEP_OWNER|UPDATE_KIND|CLASS_KEY|MATCH_KEY|OWNERSHIP_CONFIRMED|NOT_A_PROSPECT|EXCLUSION_REASON|MEETING_AGENTS|MEETING_GROUP|CONVERSION_MEETING|CAL_CONFIRMED|AUTO_AT_RISK|NEWBUILD_TOUCH_V143|NEWBUILD_MANAGER_NOTE_V1)(?::[^\]\r\n]*)?\]/gi;
+ const out=raw.replace(/\u2063{3}[\s\S]*?\u2064{3}/g,'').replace(metadata,'').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g,'').replace(/[ \t]{2,}/g,' ').replace(/^[ \t]+|[ \t]+$/gm,'').trim();
+ return /\[TXN_/i.test(raw)?out.split(/\s*\|\s*/).filter(Boolean).join("\n"):out;
 }
 function humanDate(value){
  const m=String(value||"").match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -37,7 +39,7 @@ function formatNoteDates(value,recordDate){
 }
 // Use a stored, dated note; never manufacture today's date or infer a new contact.
 function latestDatedNote(events){
- return visible(events,'All','').find(x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x.date||''))&&String(x.summary||'').trim())||null;
+ return visible(events,'All','').find(x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x.date||''))&&clean(x.summary))||null;
 }
 function latestNoteLabel(events){
  const x=latestDatedNote(events);
@@ -106,12 +108,12 @@ function card(x,latest){
  heading.append(styled("div",review?"Portfolio review · no new contact":x.type||"Relationship note","rel-title"),styled("div",[humanDate(x.date),author,x.sentiment].filter(Boolean).join(" · "),"rel-meta"));
  title.append(role,heading,styled("span",null,"rel-chevron"));detail.append(title);
  const fields=styled("div",null,"rel-fields");
- const field=(label,value)=>{if(!value)return;const item=styled("div",null,"rel-field");item.append(node("h4",label),node("p",formatNoteDates(value,x.date)));fields.append(item)};
+ const field=(label,value)=>{value=clean(value);if(!value)return;const item=styled("div",null,"rel-field");item.append(node("h4",label),node("p",formatNoteDates(value,x.date)));fields.append(item)};
  const sections=reviewSections(x.intelligence,x.recommendation);
  const production=renderProduction(clean(sections.production),x.date);if(production)fields.append(production);
  field("Relationship focus",clean(sections.growth));
  field("Relationship notes",clean(x.summary)||"No written note");
- if(sections.actions){const item=styled("div",null,"rel-field"),list=styled("ul",null,"rel-action-list");item.append(node("h4","Next steps"),list);for(const action of sections.actions)list.append(node("li",formatNoteDates(action,x.date)));fields.append(item)}
+ if(sections.actions){const item=styled("div",null,"rel-field"),list=styled("ul",null,"rel-action-list");item.append(node("h4","Next steps"),list);for(const action of sections.actions)list.append(node("li",formatNoteDates(clean(action),x.date)));fields.append(item)}
  else field("Next steps",clean(sections.next));
  field("Conversation focus",clean(sections.conversation));
  if(sections.suggested){const next=styled("div",null,"rel-next");next.append(node("small","Suggested next check-in"),node("strong",humanDate(sections.suggested)),node("p","Suggested review date · not a confirmed commitment"));fields.append(next)}
@@ -200,6 +202,6 @@ function mount(host,name,opts={}){
  };
  role.onchange=search.oninput=()=>{limit=20;paint()};refresh.onclick=()=>reload(false);void reload();watch(section,reload,opts.active);return section;
 }
- root.SharedRelationshipHistory={mount,load,visible,watch,humanDate,formatNoteDates,reviewSections,productionSnapshot,renderProduction};
- if(typeof module==='object'&&module.exports)module.exports={productionSnapshot,renderProduction,visible,latestDatedNote,latestNoteLabel,reviewSections,humanDate,formatNoteDates};
+ root.SharedRelationshipHistory={mount,load,visible,watch,cleanNote:clean,humanDate,formatNoteDates,reviewSections,productionSnapshot,renderProduction};
+ if(typeof module==='object'&&module.exports)module.exports={cleanNote:clean,productionSnapshot,renderProduction,visible,latestDatedNote,latestNoteLabel,reviewSections,humanDate,formatNoteDates};
 })(typeof window!=='undefined'?window:globalThis);
