@@ -2707,7 +2707,6 @@ function lpProfileWrite(method,path,payload){
 }
 
 function loadCallLogs(){
-  if(!window._lpBootInProgress)setSyncStatus("saving");
   return Promise.all([
     sbFetch("GET","call_logs?week_key=eq."+weekKey+"&select=*"),
     sbFetch("GET","call_logs?week_key=eq."+lastWeekKey+"&select=*"),
@@ -2718,7 +2717,7 @@ function loadCallLogs(){
     if(res[1])res[1].forEach(function(r){lastWeekLogs[r.agent_name]=r;});
     if(res[2])res[2].forEach(function(r){if(r.agent_name)lpOpenRmFlags[assignmentKey(r.agent_name)]=r;});
     setSyncStatus("live");
-    lpScheduleBackgroundRefresh();
+    if(!_sharedRunning)lpScheduleBackgroundRefresh();
     return res;
   }).catch(function(err){
     console.error("LP call-log load failed:",err);
@@ -2818,32 +2817,22 @@ if(typeof window!=="undefined"){
 
 
 function loadAgents(){
+  // Seed remains an offline display fallback. Shared assignments, not obsolete browser overrides, own LP selection.
   agents=SEED.map(function(r){return r.slice();});
-  try{
-    var s=localStorage.getItem(STORAGE_KEY);
-    if(s){
-      var d=JSON.parse(s);
-      if(d.ov)d.ov.forEach(function(o){var a=agents.find(function(x){return x[0]===o.n;});if(a){a[2]=o.lp;if(o.pr!==undefined)a[7]=o.pr;}else if(o.added){agents.push([o.n,o.lv,o.lp,null,null,null,null,o.pr||false,0]);}});
-      // Intentionally NOT applying d.rm — removals are now tracked exclusively in
-      // Supabase (lp='__REMOVED__') to prevent localStorage drift from hiding agents
-      if(d.rm&&d.rm.length){d.rm=[];localStorage.setItem(STORAGE_KEY,JSON.stringify(d));}
-    }
-  }catch(e){}
 }
-
-function saveAgents(){
-  var ov=agents.filter(function(a){var s=SEED.find(function(x){return x[0]===a[0];});return!s||s[2]!==a[2]||s[7]!==a[7];}).map(function(a){return{n:a[0],lp:a[2],lv:a[1],pr:a[7],added:!SEED.find(function(s){return s[0]===a[0];})};});
+async function saveAgents(row,fields){
+  if(!row||!Array.isArray(fields)||!fields.length)return;
   try{
-    var s=localStorage.getItem(STORAGE_KEY);
-    var d=s?JSON.parse(s):{};
-    d.ov=ov;
-    localStorage.setItem(STORAGE_KEY,JSON.stringify(d));
-  }catch(e){}
-  // Save to Supabase async — don't block or error on failure
-  try{
-    var rows=ov.map(function(o){return{agent_name:o.n,lp:o.lp,priority:o.pr||false,added:o.added||false,level:o.lv||"C"};});
-    if(rows.length)sbFetch("POST","agent_assignments?on_conflict=agent_name",rows).catch(function(){});
-  }catch(e){}
+    var all=await sbFetch("GET","agent_assignments?select=agent_name&limit=5000");
+    var matches=(all||[]).filter(function(r){return assignmentKey(r.agent_name)===assignmentKey(row[0]);});
+    if(matches.length>1)throw Error("Ambiguous assignment; use Manage Assignments.");
+    var payload={};
+    if(fields.includes("lp"))payload.lp=row[2];
+    if(fields.includes("priority"))payload.priority=!!row[7];
+    if(fields.includes("level"))payload.level=row[1]||"C";
+    if(matches.length)await sbFetch("PATCH","agent_assignments?agent_name=eq."+encodeURIComponent(matches[0].agent_name),payload);
+    else await sbFetch("POST","agent_assignments?on_conflict=agent_name",{agent_name:row[0], ...payload,added:true});
+  }catch(e){lpHandleSyncError(e);console.warn("Assignment save failed",e);alert("Assignment could not be saved. Please refresh and retry.");}
 }
 
 function loadAgentAssignments(){
@@ -4869,12 +4858,14 @@ function lpLoadSnapshotScorecardsFresh(){
 }
 async function lpLoadSnapshotFresh(opts){
   opts=opts||{};
+  // Share in-flight loads, including manual refreshes. Never invalidate the active loader.
+  if(lpSnapshotHydrationPromise)return lpSnapshotHydrationPromise;
   var seq=++lpSnapshotHydrationSeq;
-  if(lpSnapshotHydrationPromise&&!opts.force)return lpSnapshotHydrationPromise;
+  var quiet=!!opts.quiet&&lpSnapshotHydratedAt>0;
   var body=document.getElementById("d-snapshot-body"),btn=document.getElementById("snapshot-live-refresh");
-  if(body)body.innerHTML='<div style="padding:32px;text-align:center;color:var(--text-3);font-size:13px"><div style="font-weight:750;color:#071B37;margin-bottom:5px">Syncing live team data...</div><div>Current assignments · calls · leads · scorecards · RM activity</div></div>';
-  if(btn){btn.disabled=true;btn.textContent="Syncing...";}
-  window._lpBootInProgress=true;setSyncStatus("loading");
+  if(body&&!lpSnapshotHydratedAt)body.innerHTML='<div style="padding:32px;text-align:center;color:var(--text-3);font-size:13px">Loading live team data…</div>';
+  if(btn&&!quiet){btn.disabled=true;btn.textContent="Syncing...";}
+  window._lpBootInProgress=true;if(!quiet)setSyncStatus("loading");
 
   lpSnapshotHydrationPromise=(async function(){
     // Batch 1 establishes the roster and ownership FIRST. Snapshot call totals depend on
@@ -5408,15 +5399,15 @@ function renderRemoveList(){
   el.innerHTML=list.map(function(a){return'<div class="alert-item"><span style="font-weight:600;flex:1">'+displayName(a[0])+'</span><span class="badge badge-'+a[1].toLowerCase()+'">'+a[1]+'</span>'+rmOwnerBadge(a[0])+'<span class="lp-tag lp-tag-'+a[2]+'">'+a[2]+'</span><button class="btn btn-sm btn-danger" data-name="'+a[0]+'" onclick="removeAgent(this)">Remove</button></div>';}).join("");
 }
 
-function reassign(sel){var idx=parseInt(sel.getAttribute("data-idx"));agents[idx][2]=sel.value;saveAgents();renderAdmin();}
-function togglePriority(btn){var idx=parseInt(btn.getAttribute("data-idx"));agents[idx][7]=!agents[idx][7];saveAgents();renderAdmin();}
+function reassign(sel){var idx=parseInt(sel.getAttribute("data-idx"));agents[idx][2]=sel.value;saveAgents(agents[idx],["lp"]);renderAdmin();}
+function togglePriority(btn){var idx=parseInt(btn.getAttribute("data-idx"));agents[idx][7]=!agents[idx][7];saveAgents(agents[idx],["priority"]);renderAdmin();}
 function addAgent(){
   var name=document.getElementById("add-name").value.trim().toUpperCase();
   var lv=document.getElementById("add-level").value,lp=document.getElementById("add-lp").value,pri=document.getElementById("add-priority").value==="true";
   if(!name){alert("Enter a name.");return;}
   if(agents.find(function(a){return a[0]===name;})){alert("Already exists.");return;}
   agents.push([name,lv,lp,null,null,null,null,pri,0]);
-  document.getElementById("add-name").value="";saveAgents();renderAdmin();alert(name+" added!");
+  document.getElementById("add-name").value="";saveAgents(agents[agents.length-1],["lp","priority","level"]);renderAdmin();alert(name+" added!");
 }
 async function resolveCanonicalProfileName(name){
   var raw=(name||"").trim();
@@ -5476,7 +5467,6 @@ async function reactivate(btn){
   }
   var a=agents.find(function(x){return x[0]===name;});
   if(a)a[3]=localDateStr(TODAY);
-  saveAgents();
   // relationship_status is the one authoritative signal going forward — only it changes here.
   // DNC and retained (Active Partner) are separate decisions and are never touched.
   if(name){
@@ -6475,8 +6465,9 @@ async function refreshLpSharedData(source){
         if(typeof window.ctInvalidateLivePowerBi==="function")window.ctInvalidateLivePowerBi();
         if(typeof window.ctHydrateSharedPowerBiSnapshot==="function")await window.ctHydrateSharedPowerBiSnapshot().catch(function(e){ctPowerBiWarning('Some sections could not refresh: '+(e&&e.message||'Request failed'));console.warn('LP shared section refresh failed',e);});
       }
-      if(has("agent_assignments")||has("agent_profiles")||has("powerbi_import_log")||poll)await loadAgentAssignments().catch(function(e){ctPowerBiWarning('Some sections could not refresh: '+(e&&e.message||'Request failed'));console.warn('LP shared section refresh failed',e);});
-      if(allActivity){
+      var snapshotActive=!!document.getElementById("view-snapshot")?.classList.contains("active");
+      if(!snapshotActive&&(has("agent_assignments")||has("agent_profiles")||has("powerbi_import_log")||poll))await loadAgentAssignments().catch(function(e){ctPowerBiWarning('Some sections could not refresh: '+(e&&e.message||'Request failed'));console.warn('LP shared section refresh failed',e);});
+      if(allActivity&&!snapshotActive){
         await Promise.all([
           loadCallLogs().catch(function(e){ctPowerBiWarning('Some sections could not refresh: '+(e&&e.message||'Request failed'));console.warn('LP shared section refresh failed',e);}),
           loadRmActivity().catch(function(e){ctPowerBiWarning('Some sections could not refresh: '+(e&&e.message||'Request failed'));console.warn('LP shared section refresh failed',e);}),
@@ -6487,8 +6478,8 @@ async function refreshLpSharedData(source){
       }
       var snapshotView=document.getElementById("view-snapshot");
       if(snapshotView&&snapshotView.classList.contains("active")&&typeof window.lpLoadSnapshotFresh==="function"){
-        await window.lpLoadSnapshotFresh({force:true}).catch(function(e){ctPowerBiWarning('Some sections could not refresh: '+(e&&e.message||'Request failed'));console.warn('LP shared section refresh failed',e);});
-      }else if(["Gavin","Karen","Osgood","Jordan","Said","Isaak"].indexOf(currentUser)>=0&&Object.keys(pendingNote).length===0){
+        await window.lpLoadSnapshotFresh({quiet:true}).catch(function(e){ctPowerBiWarning('Some sections could not refresh: '+(e&&e.message||'Request failed'));console.warn('LP shared section refresh failed',e);});
+      }else if(document.getElementById("view-lp")?.classList.contains("active")&&["Gavin","Karen","Osgood","Jordan","Said","Isaak"].indexOf(currentUser)>=0&&Object.keys(pendingNote).length===0&&!userTyping&&!editingLpContact){
         renderLP(currentUser);
       }
       // Re-query the Partner Growth page after every new import (and on polling).
@@ -14290,13 +14281,7 @@ function boot(){removeOldHealthExport();document.getElementById('ctFundedUploadC
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
 </script>
-<script id="ct-v67-live-pbi-focus-refresh">
-(function(){
-  var last=0;async function refreshLive(){if(Date.now()-last<30000)return;last=Date.now();try{if(window.ctInvalidateLivePowerBi)window.ctInvalidateLivePowerBi();if(window.ctGetLivePowerBiSummary)await window.ctGetLivePowerBiSummary(true);if(typeof window.renderGrowthScoreboard==='function'&&document.getElementById('d-growth-scoreboard'))window.renderGrowthScoreboard();if(typeof window.ctRenderAmandaOutcomeV6==='function'&&document.getElementById('ct-amanda-snapshot'))window.ctRenderAmandaOutcomeV6();}catch(e){console.warn('Power BI focus refresh',e&&e.message)}}
-  window.addEventListener('focus',refreshLive);document.addEventListener('visibilitychange',function(){if(!document.hidden)refreshLive()});
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(refreshLive,900)},{once:true});else setTimeout(refreshLive,500);
-})();
-</script>
+<!-- Superseded Power BI focus renderer retired; shared refresh uses the aligned snapshot. -->
 
 <script id="lp-ownership-authoritative-fix-20260924">
 /* 2026-09-24: RM ownership is independent of tier. Every ownership save writes all normalized
@@ -15166,8 +15151,9 @@ if(typeof priorFresh==='function'&&!priorFresh.__danielRmV73){
   wrappedFresh.__danielRmV73=true;window.refreshSnapshotFresh=wrappedFresh;
 }
 async function v72Refresh(){if(window.__ctPowerBiImporting)return;try{window.ctInvalidateLivePowerBi();await ctGetAlignedPowerBiSummaryV72(true);if(document.getElementById('ct-amanda-snapshot'))await ctRenderAmandaSnapshotV72();if(typeof window.renderGrowthScoreboard==='function'&&document.getElementById('d-growth-scoreboard'))await Promise.resolve(window.renderGrowthScoreboard())}catch(e){console.warn('v72 RM/Power BI alignment refresh',e)}}
-window.addEventListener&&window.addEventListener('focus',()=>setTimeout(v72Refresh,40));
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)v72Refresh()});setInterval(()=>{if(!document.hidden&&(document.getElementById('ct-amanda-snapshot')||document.getElementById('d-growth-scoreboard')))v72Refresh()},30000);if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(v72Refresh,900),{once:true});else setTimeout(v72Refresh,500);
+// Main shared-data refresh owns Snapshot; only refresh the independent growth view.
+let v72FocusTimer;function queueGrowthRefresh(){clearTimeout(v72FocusTimer);v72FocusTimer=setTimeout(()=>{if(!document.hidden&&document.getElementById("d-growth-scoreboard")?.getClientRects().length)v72Refresh()},250)}
+window.addEventListener("focus",queueGrowthRefresh);document.addEventListener("visibilitychange",queueGrowthRefresh);setInterval(queueGrowthRefresh,60000);if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(v72Refresh,900),{once:true});else setTimeout(v72Refresh,500);
 })();
 </script>
 
@@ -15360,7 +15346,7 @@ if(typeof prior==='function'&&!prior.__ctV79Wrapped){
    finally{running=false}
  }
  window.ctV155RefreshDirector=()=>refresh(true);
- function boot(){setTimeout(()=>refresh(true),2200);setInterval(()=>refresh(false),30000);window.addEventListener('focus',()=>refresh(true));document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true)})}
+ function boot(){let timer;const schedule=()=>{clearTimeout(timer);timer=setTimeout(()=>refresh(false),250)};setTimeout(()=>refresh(false),2200);setInterval(()=>refresh(false),60000);window.addEventListener('focus',schedule);document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()})}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
 </script>

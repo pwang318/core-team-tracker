@@ -35,15 +35,30 @@ vm.createContext(context);vm.runInContext(js,context);
  const tiers=['Builder','B','C','Channel','A'].map(level=>({name:level,level}));
  assert.deepEqual(tiers.slice().sort((a,b)=>comparePartners(a,b,'level-asc')).map(x=>x.level),['Channel','A','B','C','Builder']);
  assert.deepEqual(tiers.slice().sort((a,b)=>comparePartners(a,b,'level-desc')).map(x=>x.level),['C','B','A','Channel','Builder']);
+ assert.deepEqual([{name:'A',lp:'Gavin'},{name:'Z',lp:'Unassigned'},{name:'B',lp:'Said'}].sort((a,b)=>comparePartners(a,b,'lp-unassigned')).map(x=>x.lp),['Unassigned','Gavin','Said']);
+ assert(directory.includes('id="lpfilter"')&&directory.includes('lp=$("lpfilter").value'));
  assert(!directory.includes('sms:'),'No text action in the directory');
  const d=[{name:'Sample, Agent',lp:'Jordan',rm:'Amanda',email:'legacy@example.invalid',phone:'',level:'C',archived:false}];
  const a=[{agent_name:'AGENT SAMPLE',lp:'Said',rm:'Nyny',level:'B'}];
  const p=[{agent_name:'Agent Sample',phone:'5550100',email:'latest@example.invalid'}];
  let out=merge(d,a,p)[0];assert.equal(out.lp,'Said');assert.equal(out.rm,'Nyny');assert.equal(out.email,'latest@example.invalid');assert.equal(out._conflict,true);
+ out=merge(d,[{...a[0],lp:'Unassigned'}],p)[0];assert.equal(out.lp,'Unassigned');assert.match(out._issue,/LP assignment differs/);
  out=merge(d,[{...a[0],lp:'__REMOVED__'}],p)[0];assert.equal(out.archived,true);
  out=merge(d,[a[0],a[0]],p)[0];assert.equal(out._conflict,true);assert.equal(out.lp,'Unassigned');
  const payload=html.match(/var agentRows=up\.map\(function\(u\)\{return\{([^}]+)\}/)[1];assert(!/\blp:|\brm:|\bpriority:|\badded:/.test(payload),'Power BI production import cannot include ownership');
  assert(html.includes('lpSyncAgentProfilesFromUpload(validPbRows)')&&html.includes('ctExcludedFromActiveAgentRoster(rawName)&&!existingByKey[key]'),'Existing removed profiles receive source-only stamps; missing removed aliases are not created');
  assert(html.includes('excludedProfiles=')&&html.includes('duplicateRows='),'Receipts retain exclusions and duplicate counts');
  console.log('Shared sync PASS: event coalescing, edit/import deferral, authoritative directory, archive, ambiguous identity, owner-safe import and explicit receipt metadata.');
+})().catch(e=>{console.error(e);process.exitCode=1});
+
+// Concurrent automatic/manual refreshes share the same loader and leave the dashboard intact.
+(async()=>{
+ const source=html.slice(html.indexOf('async function lpLoadSnapshotFresh(opts)'),html.indexOf('window.lpLoadSnapshotFresh=lpLoadSnapshotFresh;'));
+ let reads=0,built=0,release;const gate=new Promise(r=>release=r);
+ const body={innerHTML:'existing dashboard'},btn={disabled:false,textContent:'Refresh',innerHTML:'Refresh'};
+ const ctx={document:{getElementById:id=>id==='d-snapshot-body'?body:id==='snapshot-live-refresh'?btn:{classList:{contains:()=>true}}},window:{},lpSnapshotHydratedAt:1,lpSnapshotHydrationSeq:0,lpSnapshotHydrationPromise:null,lpSnapshotSafe:async()=>{reads++;await gate;return {ok:true}},currentUser:'Snapshot',buildSnapshot:()=>built++,setSyncStatus:()=>{},lpHandleSyncError:()=>{},console};
+ for(const fn of ['loadInactiveRosterNames','loadAgentAssignments','loadCallLogs','loadAgentFirstCalls','loadRmActivity','loadReceivedLeads','loadVelocifyLeads','loadRmFollowups','loadAmandaSnapshot','lpLoadSnapshotScorecardsFresh','loadLeadPipeline'])ctx[fn]=()=>{};
+ const run=vm.runInNewContext(source+';lpLoadSnapshotFresh',ctx),a=run({quiet:true}),b=run({force:true});
+ assert.equal(body.innerHTML,'existing dashboard');assert.equal(reads,3);release();await Promise.all([a,b]);assert.equal(built,1);
+ console.log('PASS LP silent, coalesced snapshot refresh');
 })().catch(e=>{console.error(e);process.exitCode=1});
