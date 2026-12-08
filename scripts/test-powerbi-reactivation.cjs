@@ -154,3 +154,9 @@ function fakeApi(state){
  assert.match(R.outreachStrategy({historical_level:'A'}),/High-value/);
  console.log('powerbi-reactivation tests passed');
 })().catch(e=>{console.error(e);process.exit(1);});
+// LP tracker runs the reconciliation after every verified upload, and loads the module first.
+{const fs=require('node:fs'),html=fs.readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
+ assert.ok(html.indexOf('core/powerbi-reactivation.js')>0&&html.indexOf('core/powerbi-reactivation.js')<html.indexOf('core/reactivation-hook.js'),'module loads before the upload hook');
+ const i=html.indexOf('window.lpReconcileReactivation()');assert.ok(i>html.indexOf('lpWriteHealthSnapshots();'),'reconciliation runs after the verified upload sync');
+ assert.equal(R.matchAgent('Heather Minier',R.buildReportIndex(['Heather Henry-Minor'])).status,'uncertain','spelling variants are confirmed, not moved');
+ console.log('upload hook tests passed');}

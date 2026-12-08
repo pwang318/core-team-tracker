@@ -19,7 +19,7 @@
   else root.CTReactivation=factory();
 })(typeof self!=="undefined"?self:this,function(){
   "use strict";
-  var VERSION="2026-12-08.1";
+  var VERSION="2026-12-08.2";
   var LPS=["Gavin","Jordan","Karen","Osgood","Said"];
   var SOURCE="Power BI Reactivation";
   var LEDGER_OWNER="Reactivation Ledger";
@@ -47,6 +47,8 @@
   // Middle initials are ignored ("Shayne D. Boyd" = "Shayne Boyd").
   function looseKey(value){return nameKey(value).split(" ").filter(function(t){return !/^[a-z]$/.test(t);}).join(" ");}
   function canonicalKey(value){var k=looseKey(value);return VERIFIED_ALIASES[k]||k;}
+  function editDistance(a,b){var m=[],i,j;for(i=0;i<=a.length;i++)m[i]=[i];for(j=1;j<=b.length;j++)m[0][j]=j;
+    for(i=1;i<=a.length;i++)for(j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return m[a.length][b.length];}
 
   function buildReportIndex(names){
     var exact=new Set(),firstLast=new Map(),first=new Map(),list=[];
@@ -72,6 +74,13 @@
     var partial=[];
     index.firstLast.forEach(function(v,key){var p=key.split("|");if(p[0]===t[0]&&(p[1].indexOf(t[t.length-1])>=0||t[t.length-1].indexOf(p[1])>=0)&&Math.min(p[1].length,t[t.length-1].length)>=4)partial=partial.concat(v);});
     if(partial.length)return {status:"uncertain",note:"Probable match: "+partial.join(", ")};
+    // Same first name, surname one or two letters off ("Heather Minier" vs "Heather Henry-Minor"):
+    // a probable spelling variant, so a person confirms it before anything moves.
+    var last=t[t.length-1],near=[];
+    if(last.length>=5)index.firstLast.forEach(function(v,key){var p=key.split("|");if(p[0]!==t[0])return;
+      var surnames=p[1].split(" ").concat(String(v[0]||"").toLowerCase().split(/[^a-z]+/));
+      if(surnames.some(function(s){return s.length>=5&&s!==last&&editDistance(s,last)<=2;}))near=near.concat(v);});
+    if(near.length)return {status:"uncertain",note:"Possible spelling variant of "+near.join(", ")};
     return {status:"missing"};
   }
 
@@ -359,7 +368,58 @@
     return "Light history: introduce yourself as their RM, confirm they are active, and learn how they work buyers.";
   }
 
-  return {VERSION:VERSION,LPS:LPS,SOURCE:SOURCE,LEDGER_OWNER:LEDGER_OWNER,REASON:REASON,TASK_TYPE:TASK_TYPE,
+  /*
+   * Conversation outcomes → next action. Each maps onto an existing activity outcome so activity
+   * definitions and scorecard rules stay unchanged: attempts (no answer, voicemail, text) use the
+   * existing non-meaningful outcomes and never count as a conversation or as reactivation.
+   */
+  var OUTCOMES=[
+    {key:"no_answer",label:"No answer",outcome:"No answer",meaningful:false,days:2,next:"Try again at a different time of day."},
+    {key:"vm_text",label:"Left voicemail or sent text",outcome:"Left voicemail",meaningful:false,days:3,next:"Follow up by phone if they have not replied."},
+    {key:"meaningful",label:"Meaningful conversation",outcome:"Requires follow-up",meaningful:true,days:7,next:"Document where the relationship stands and confirm the agreed next step."},
+    {key:"no_buyers",label:"Talked · no active buyers",outcome:"Requires follow-up",meaningful:true,days:21,next:"Keep developing the relationship: market update and a check-in on new buyers."},
+    {key:"service",label:"Service concern raised",outcome:"Needs manager attention",meaningful:true,days:1,next:"Service recovery: resolve the concern, then confirm the fix with the agent.",recovery:true},
+    {key:"buyer",label:"Active buyer opportunity",outcome:"Positive",meaningful:true,days:1,next:"Coordinate financing support: connect the buyer with an LP and confirm the pre-approval path."},
+    {key:"positive",label:"Positive relationship development",outcome:"Positive",meaningful:true,days:5,next:"Book a meeting or business-planning conversation."},
+    {key:"ready",label:"Ready for LP introduction",outcome:"Positive",meaningful:true,days:3,next:"Warm handoff: joint call or meeting with an LP, then record the reintroduction.",ready:true},
+    {key:"referral",label:"New referral received",outcome:"Positive",meaningful:true,days:1,next:"Verify the referral in Velocify before counting it as new business."}
+  ];
+  function outcomeFor(key){for(var i=0;i<OUTCOMES.length;i++)if(OUTCOMES[i].key===key)return OUTCOMES[i];return null;}
+  function addBusinessDays(day,n){var d=new Date(day+"T12:00:00"),added=0;while(added<n){d.setDate(d.getDate()+1);if(d.getDay()!==0&&d.getDay()!==6)added++;}return isoDay(d);}
+  var RX_TAG=/\[RX_OUTCOME:([a-z_]+)\]/;
+  function lastOutcome(history,since){
+    var list=(history||[]).filter(function(a){return String(a.act_date||"")>=String(since||"")&&RX_TAG.test(String(a.notes||""));})
+      .sort(function(a,b){return String(b.act_date).localeCompare(String(a.act_date))||String(b.created_at||b.id||"").localeCompare(String(a.created_at||a.id||""));});
+    return list.length?{key:RX_TAG.exec(list[0].notes)[1],act:list[0]}:null;
+  }
+  /*
+   * Daily priority. Commitments come first (overdue, then due today, then dated follow-ups), so
+   * unfinished outreach carries forward on its own; then historical production, prior relationship
+   * strength, referral potential, time since the last meaningful conversation and open opportunities.
+   */
+  function priorityFor(r,today){
+    var s=Number(r.score||0)/4,why=[],p=r.profile||{};
+    var overdue=(r.open||[]).some(function(t){return t.work_date<today;}),due=(r.open||[]).some(function(t){return t.work_date===today;});
+    if(overdue){s+=1000;why.push("overdue follow-up");}else if(due){s+=700;why.push("outreach due today");}
+    if(r.followUp&&r.followUp<=today&&!overdue&&!due){s+=500;why.push("follow-up commitment due");}
+    if(r.pendingReferral){s+=600;why.push("referral to verify");}
+    if(r.ledger&&r.ledger.status==="ready_for_lp"){s+=400;why.push("ready for LP introduction");}
+    var prior=Number(r.priorMeaningful||0);if(prior){s+=Math.min(prior,5)*30;why.push(prior+" past conversation"+(prior>1?"s":""));}
+    var leads=Number((r.entry&&r.entry.total_leads)||p.total_leads_past_year||0);if(leads){s+=Math.min(leads,20)*6;}
+    if(p.high_potential_flag){s+=120;why.push("high potential");}
+    if(String(p.next_growth_opportunity||"").trim()){s+=80;why.push("open opportunity");}
+    var lm=r.stage&&r.stage.lastMeaningful||p.last_meaningful_contact_date||"";
+    var gap=lm?Math.round((Date.parse(today)-Date.parse(String(lm).slice(0,10)))/DAY):365;
+    s+=Math.min(Math.max(gap,0),365)/3;
+    return {score:Math.round(s),why:why};
+  }
+  function dailyPriorities(rows,today,n){
+    return (rows||[]).filter(function(r){return r.ledger&&(r.ledger.status==="reactivation"||r.ledger.status==="ready_for_lp");})
+      .map(function(r){var p=priorityFor(r,today);return {row:r,score:p.score,why:p.why};})
+      .sort(function(a,b){return b.score-a.score||a.row.name.localeCompare(b.row.name);}).slice(0,n||5);
+  }
+
+  return {VERSION:VERSION,LPS:LPS,OUTCOMES:OUTCOMES,outcomeFor:outcomeFor,addBusinessDays:addBusinessDays,lastOutcome:lastOutcome,priorityFor:priorityFor,dailyPriorities:dailyPriorities,editDistance:editDistance,SOURCE:SOURCE,LEDGER_OWNER:LEDGER_OWNER,REASON:REASON,TASK_TYPE:TASK_TYPE,
     nameKey:nameKey,looseKey:looseKey,canonicalKey:canonicalKey,buildReportIndex:buildReportIndex,matchAgent:matchAgent,strategicReason:strategicReason,
     validateReport:validateReport,plan:plan,findDuplicates:findDuplicates,execute:execute,reconcile:reconcile,autoRunIfNew:autoRunIfNew,loadContext:loadContext,reportFromRows:reportFromRows,reportFromProfiles:reportFromProfiles,
     parseLedger:parseLedger,stageFor:stageFor,outreachStrategy:outreachStrategy,priorityScore:priorityScore,businessDays:businessDays,mondayOf:mondayOf,isoDay:isoDay,lastRun:lastRun};
