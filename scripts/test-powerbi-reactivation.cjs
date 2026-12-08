@@ -182,3 +182,7 @@ function fakeApi(state){
  await R.execute(api,pl,{asOf:'2026-12-07'},{ctx:{}});
  const keys=posts.filter(b=>b.week_start==='2026-12-07').map(b=>b.agent_key);assert.equal(new Set(keys).size,keys.length,'no week/agent_key collisions: '+keys.join(','));
  console.log('ledger key tests passed');})().catch(e=>{console.error(e);process.exit(1);});
+// Director-confirmed spellings win the merge even when the other record is the active one.
+{const d=R.findDuplicates([{agent_name:'Sarah Shumaker',lp:'Unassigned'},{agent_name:'SARAH SCHUMAKER',lp:'Unassigned'},{agent_name:'Calum Dilbert',lp:'Unassigned'},{agent_name:'Calvin Dibert',lp:'Unassigned'}],[{agent_name:'Sarah Shumaker',relationship_status:'active'},{agent_name:'SARAH SCHUMAKER',relationship_status:'inactive',display_name:'__HIDDEN__'}]);
+ assert.equal(d.find(g=>/schumaker/.test(g.key)).keep.agent_name,'SARAH SCHUMAKER');assert.equal(d.find(g=>/dibert/.test(g.key)).keep.agent_name,'Calvin Dibert');
+ assert.equal(R.canonicalKey('Jennifer Hochmiller'),R.canonicalKey('Jenny Hochmiller'));console.log('preferred spelling tests passed');}

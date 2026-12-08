@@ -19,7 +19,7 @@
   else root.CTReactivation=factory();
 })(typeof self!=="undefined"?self:this,function(){
   "use strict";
-  var VERSION="2026-12-08.4";
+  var VERSION="2026-12-08.5";
   var LPS=["Gavin","Jordan","Karen","Osgood","Said"];
   var SOURCE="Power BI Reactivation";
   var LEDGER_OWNER="Reactivation Ledger";
@@ -32,7 +32,9 @@
   // Every other archived Power BI agent stays off the roster (no longer with us, or with another LO).
   var APPROVED_RESTORES={"claudia chueco":"Karen","elton nguyen":"Osgood"};
   // Verified aliases: the same person written differently in Power BI and the tracker.
-  var VERIFIED_ALIASES={"heather minor":"heather henry minor","heather minier":"heather henry minor","yvetta":"yvetta harrison","slavi jordanov":"slavisha jordanov","sasha antonova":"alexandra antonova"};
+  var VERIFIED_ALIASES={"heather minor":"heather henry minor","heather minier":"heather henry minor","yvetta":"yvetta harrison","slavi jordanov":"slavisha jordanov","sasha antonova":"alexandra antonova","sarah shumaker":"sarah schumaker","calum dilbert":"calvin dibert","jennifer hochmiller":"jenny hochmiller"};
+  // Director-confirmed correct spellings (12/8/2026): when duplicates merge, this record is kept.
+  var PREFERRED_NAMES=["sarah schumaker","calvin dibert","jenny hochmiller"];
   var STRATEGIC_NAMES=["lyndsay myers","micah myers","morgan stone","ian temple","brian pol","addie ashworth","katie mastroianni","jennifer mcintyre","keisha todhunter"];
   var STRATEGIC_ORGS=[["rockford","Rockford"],["sam cooper","Sam Cooper Team"],["thrive","Thrive"]];
   var EXCLUDED=["patrick klein","tina hoffman","tina hoffman rockford","rockford","rockford homes","rockford homes deron"];
@@ -146,7 +148,7 @@
     groups.forEach(function(rows,k){
       if(rows.length<2)return;
       function rank(a){var p=prof.get(String(a.agent_name||"").trim().toLowerCase());var active=p&&p.relationship_status!=="inactive"&&p.display_name!=="__HIDDEN__"&&p.display_name!=="__ROSTER_DELETE_V42__";
-        return (active?100:p?0:20)+(LPS.indexOf(a.lp)>=0?10:0)+Math.min(9,nameKey(a.agent_name).length/4);}
+        return (PREFERRED_NAMES.indexOf(looseKey(a.agent_name))>=0?1000:0)+(active?100:p?0:20)+(LPS.indexOf(a.lp)>=0?10:0)+Math.min(9,nameKey(a.agent_name).length/4);}
       var sorted=rows.slice().sort(function(x,y){return rank(y)-rank(x)||String(y.agent_name).length-String(x.agent_name).length;});
       out.push({key:k,keep:sorted[0],retire:sorted.slice(1)});
     });
