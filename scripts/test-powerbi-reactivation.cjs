@@ -127,6 +127,29 @@ function fakeApi(state){
  assert.equal(race.result.skipped.length,1);assert.equal(s2.agent_assignments[0].lp,'Said');
  assert.equal(s2.rm_work_queue.find(r=>r.agent_name==='Race Agent'&&r.owner==='Reactivation Ledger').status,'superseded','losing run keeps no live history');
  assert.equal(s2.rm_work_queue.filter(r=>r.agent_name==='Race Agent'&&r.owner==='Amanda').length,0,'losing run creates no task');
+ // Duplicate identities are merged into the most complete record, once.
+ const s3={agent_assignments:[{agent_name:'Yvetta Harrison',lp:'Osgood',rm:'Amanda',level:'C'},{agent_name:'Yvetta',lp:'Osgood',rm:'Amanda',level:'C'},
+   {agent_name:'HEATHER HENRY-MINOR',lp:'Jordan',rm:'Nyny',level:'C'},{agent_name:'HEATHER MINOR',lp:'Jordan',rm:'Amanda',level:'C'},
+   {agent_name:'DONALD PAYNE JR',lp:'Osgood',rm:'Amanda',level:'C'},{agent_name:'DONALD PAYNE',lp:'Unassigned',rm:'Amanda',level:'C'},
+   {agent_name:'Old Removed',lp:'__REMOVED__'},{agent_name:'OLD REMOVED',lp:'Gavin',rm:'Nyny'},
+   ...many.slice(0,40).map(n=>({agent_name:n,lp:'Jordan',rm:'Amanda',level:'C'}))],
+  agent_profiles:[{agent_name:'Yvetta Harrison'},{agent_name:'HEATHER HENRY-MINOR'},{agent_name:'HEATHER MINOR',relationship_status:'inactive'},{agent_name:'DONALD PAYNE JR',display_name:'__HIDDEN__'},{agent_name:'DONALD PAYNE'}],
+  velocify_leads:[],rm_followups:[],lp_flags:[],rm_work_queue:[],partner_directory:[{id:9,name:'Yvetta',lp:'Osgood',archived:false}]};
+ const api3=fakeApi(s3);
+ const dupRows=rows.concat(['YVETTA HARRISON','HEATHER HENRY-MINOR','OLD REMOVED'].map(n=>({LO:'DANIEL SA',Agent:n,Level:'C','Total Leads Past Year':1,'Closed Past Year':0,'Latest Lead (In Velocify)':'2026-12-03'})));
+ const d1=await R.reconcile(api3,{rows:dupRows,today});
+ const lpOf=n=>s3.agent_assignments.find(a=>a.agent_name===n).lp;
+ assert.deepEqual(d1.result.merged.map(m=>m.name).sort(),['DONALD PAYNE JR','HEATHER MINOR','Yvetta']);
+ assert.equal(lpOf('Yvetta'),'__REMOVED__');assert.equal(lpOf('Yvetta Harrison'),'Osgood');
+ assert.equal(lpOf('HEATHER MINOR'),'__REMOVED__');assert.equal(lpOf('HEATHER HENRY-MINOR'),'Jordan');
+ assert.equal(lpOf('DONALD PAYNE JR'),'__REMOVED__','archived duplicate is merged, not sent to Reactivation');assert.equal(lpOf('DONALD PAYNE'),'Unassigned');
+ assert.equal(lpOf('OLD REMOVED'),'Gavin','a removed row never pulls an active record with it');
+ assert.equal(d1.result.moved.length,0);assert.equal(s3.partner_directory[0].archived,true);
+ assert.equal(R.parseLedger(s3.rm_work_queue.find(r=>r.agent_name==='Yvetta'&&r.status==='merged')).merged_into,'Yvetta Harrison');
+ assert.equal(d1.verifiedTotal,d1.plan.lpTotalAfter);
+ const d2=await R.reconcile(api3,{rows:dupRows,today});
+ assert.equal(d2.plan.duplicates.length,0);assert.equal(s3.rm_work_queue.filter(r=>r.status==='merged').length,3,'merges happen once');
+ assert.equal(R.canonicalKey('Present Agent 1')===R.canonicalKey('Present Agent 2'),false,'digits are not treated as initials');
  // Strategy text by history
  assert.match(R.outreachStrategy({historical_level:'A'}),/High-value/);
  console.log('powerbi-reactivation tests passed');

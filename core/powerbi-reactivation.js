@@ -45,7 +45,7 @@
     return s.replace(/\s+/g," ").trim();
   }
   // Middle initials are ignored ("Shayne D. Boyd" = "Shayne Boyd").
-  function looseKey(value){return nameKey(value).split(" ").filter(function(t){return t.length>1;}).join(" ");}
+  function looseKey(value){return nameKey(value).split(" ").filter(function(t){return !/^[a-z]$/.test(t);}).join(" ");}
   function canonicalKey(value){var k=looseKey(value);return VERIFIED_ALIASES[k]||k;}
 
   function buildReportIndex(names){
@@ -117,6 +117,26 @@
     return {ok:!errors.length,errors:errors,warnings:warnings};
   }
 
+  /*
+   * Duplicate identities: two live assignment rows that are the same person (same normalized name or a
+   * verified alias). Keep the most complete record (active profile, then LP-assigned, then fuller name)
+   * and retire the others as __REMOVED__ with a "merged" history row. Activity history is not moved.
+   */
+  function findDuplicates(assignments,profiles){
+    var prof=new Map();(profiles||[]).forEach(function(p){prof.set(String(p.agent_name||"").trim().toLowerCase(),p);});
+    var groups=new Map();
+    (assignments||[]).forEach(function(a){if(!a||a.lp==="__REMOVED__")return;var k=canonicalKey(a.agent_name);if(!k)return;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(a);});
+    var out=[];
+    groups.forEach(function(rows,k){
+      if(rows.length<2)return;
+      function rank(a){var p=prof.get(String(a.agent_name||"").trim().toLowerCase());var active=p&&p.relationship_status!=="inactive"&&p.display_name!=="__HIDDEN__"&&p.display_name!=="__ROSTER_DELETE_V42__";
+        return (active?100:p?40:0)+(LPS.indexOf(a.lp)>=0?10:0)+Math.min(9,nameKey(a.agent_name).length/4);}
+      var sorted=rows.slice().sort(function(x,y){return rank(y)-rank(x)||String(y.agent_name).length-String(x.agent_name).length;});
+      out.push({key:k,keep:sorted[0],retire:sorted.slice(1)});
+    });
+    return out;
+  }
+
   /* Pure planning step: who stays, who moves, who is protected, and what is uncertain. */
   function plan(ctx,report,opts){
     opts=opts||{};var today=opts.today||isoDay(new Date()),now=Date.parse(today+"T12:00:00");
@@ -127,8 +147,12 @@
     var followBy=new Map();(ctx.followups||[]).forEach(function(f){if(String(f.followup_date||"")>=today){var k=canonicalKey(f.agent_name);followBy.set(k,(followBy.get(k)||[]).concat(f.followup_date));}});
     var lpRows=(ctx.assignments||[]).filter(function(a){return LPS.indexOf(a.lp)>=0;});
     var before={};LPS.forEach(function(l){before[l]=0;});lpRows.forEach(function(a){before[a.lp]++;});
-    var out={present:[],moves:[],protected:[],uncertain:[],before:before,lpTotal:lpRows.length,reportSize:report.index.size,today:today};
+    var duplicates=findDuplicates(ctx.assignments,ctx.profiles),retired=new Set();
+    duplicates.forEach(function(d){d.retire.forEach(function(r){retired.add(r.agent_name);});});
+    var out={present:[],moves:[],protected:[],uncertain:[],duplicates:duplicates,before:before,lpTotal:lpRows.length,reportSize:report.index.size,today:today};
     lpRows.forEach(function(a){
+      if(retired.has(a.agent_name))return; // duplicate record: merged into its keeper, not moved
+
       var m=matchAgent(a.agent_name,report.index);
       if(m.status==="present"){out.present.push({name:a.agent_name,lp:a.lp,via:m.via});return;}
       if(m.status==="uncertain"){out.uncertain.push({name:a.agent_name,lp:a.lp,rm:a.rm||"",note:m.note});return;}
@@ -153,7 +177,8 @@
     });
     out.moves.sort(function(x,y){return y.score-x.score||x.name.localeCompare(y.name);});
     var after={};LPS.forEach(function(l){after[l]=before[l];});out.moves.forEach(function(m){after[m.lp]--;});
-    out.after=after;out.lpTotalAfter=out.lpTotal-out.moves.length;
+    var retiredLp=0;duplicates.forEach(function(d){d.retire.forEach(function(r){if(LPS.indexOf(r.lp)>=0){after[r.lp]--;retiredLp++;}});});
+    out.after=after;out.lpTotalAfter=out.lpTotal-out.moves.length-retiredLp;
     var cap=opts.maxShare||0.6;
     out.blocked=out.lpTotal>0&&out.moves.length>Math.floor(out.lpTotal*cap)&&!opts.allowLargeMove?"This report would move "+out.moves.length+" of "+out.lpTotal+" LP relationships (more than "+Math.round(cap*100)+"%). Confirm the report is complete before running.":"";
     // Outreach schedule: most productive history first, a steady number per business day.
@@ -222,6 +247,24 @@
     var ctx=opts.ctx||{},ledger=ctx.ledger||[],openTasks=ctx.openTasks||[],directory=ctx.directory||[];
     var result={moved:[],skipped:[],errors:[],tasksCreated:0,tasksExisting:0};
     if(planned.blocked)throw new Error(planned.blocked);
+    result.merged=[];
+    for(var di=0;di<(planned.duplicates||[]).length;di++){
+      var dup=planned.duplicates[di];
+      for(var ri=0;ri<dup.retire.length;ri++){
+        var r=dup.retire[ri];
+        try{
+          var lg=await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:r.agent_name,agent_key:canonicalKey(r.agent_name),source:SOURCE,activity_type:"Duplicate merged",status:"merged",
+            reason:JSON.stringify({v:1,category:"Duplicate record",merged_into:dup.keep.agent_name,previous_lp:r.lp,previous_rm:r.rm||"Unassigned",merged_at:nowIso}),tier:r.level||null,priority_score:0,work_date:today,week_start:week});
+          if(!Array.isArray(lg)||!lg.length)throw new Error("Merge history could not be verified");
+          var gone=await api.patch("agent_assignments?agent_name=eq."+encodeURIComponent(r.agent_name)+"&lp=eq."+encodeURIComponent(r.lp),{lp:"__REMOVED__",updated_at:nowIso});
+          if(!Array.isArray(gone)||gone.length!==1){await api.patch("rm_work_queue?id=eq."+encodeURIComponent(lg[0].id),{status:"superseded"}).catch(function(){});result.skipped.push({name:r.agent_name,why:"Changed by someone else during the run; duplicate left as is"});continue;}
+          var keepKey=String(dup.keep.agent_name).trim().toLowerCase();
+          for(var dj=0;dj<directory.length;dj++){var dd=directory[dj];if(String(dd.name).trim().toLowerCase()===String(r.agent_name).trim().toLowerCase()&&!dd.archived&&String(dd.name).trim().toLowerCase()!==keepKey)
+            await api.patch("partner_directory?id=eq."+encodeURIComponent(dd.id),{archived:true}).catch(function(e){result.errors.push({name:r.agent_name,error:"Directory: "+e.message});});}
+          result.merged.push({name:r.agent_name,into:dup.keep.agent_name,previous_lp:r.lp});
+        }catch(e){result.errors.push({name:r.agent_name,error:String(e&&e.message||e)});}
+      }
+    }
     for(var i=0;i<planned.moves.length;i++){
       var m=planned.moves[i],key=canonicalKey(m.name);
       try{
@@ -260,7 +303,7 @@
       }catch(e){result.errors.push({name:m.name,error:String(e&&e.message||e)});}
     }
     var runEntry={v:1,run_at:nowIso,named:planned.reportSize,as_of:report.asOf||"",source:report.source,stamp:report.stamp||"",lp_before:planned.before,lp_total_before:planned.lpTotal,
-      moved:result.moved.length,protected:planned.protected.length,uncertain:planned.uncertain.length,errors:result.errors.length,module:VERSION};
+      moved:result.moved.length,merged:(result.merged||[]).length,protected:planned.protected.length,uncertain:planned.uncertain.length,errors:result.errors.length,module:VERSION};
     try{await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:"Power BI reconciliation run",agent_key:"__run__"+nowIso,source:SOURCE,activity_type:"Reconciliation Run",status:"run",reason:JSON.stringify(runEntry),work_date:today,week_start:week,priority_score:0});}
     catch(e){result.errors.push({name:"(run log)",error:e.message});}
     return result;
@@ -318,6 +361,6 @@
 
   return {VERSION:VERSION,LPS:LPS,SOURCE:SOURCE,LEDGER_OWNER:LEDGER_OWNER,REASON:REASON,TASK_TYPE:TASK_TYPE,
     nameKey:nameKey,looseKey:looseKey,canonicalKey:canonicalKey,buildReportIndex:buildReportIndex,matchAgent:matchAgent,strategicReason:strategicReason,
-    validateReport:validateReport,plan:plan,execute:execute,reconcile:reconcile,autoRunIfNew:autoRunIfNew,loadContext:loadContext,reportFromRows:reportFromRows,reportFromProfiles:reportFromProfiles,
+    validateReport:validateReport,plan:plan,findDuplicates:findDuplicates,execute:execute,reconcile:reconcile,autoRunIfNew:autoRunIfNew,loadContext:loadContext,reportFromRows:reportFromRows,reportFromProfiles:reportFromProfiles,
     parseLedger:parseLedger,stageFor:stageFor,outreachStrategy:outreachStrategy,priorityScore:priorityScore,businessDays:businessDays,mondayOf:mondayOf,isoDay:isoDay,lastRun:lastRun};
 });
