@@ -19,7 +19,7 @@
   else root.CTReactivation=factory();
 })(typeof self!=="undefined"?self:this,function(){
   "use strict";
-  var VERSION="2026-12-08.2";
+  var VERSION="2026-12-08.3";
   var LPS=["Gavin","Jordan","Karen","Osgood","Said"];
   var SOURCE="Power BI Reactivation";
   var LEDGER_OWNER="Reactivation Ledger";
@@ -29,7 +29,7 @@
   var LIVE_LEDGER=["reactivation","ready_for_lp","director"];
   var DIRECTOR="Nyny";
   // Verified aliases: the same person written differently in Power BI and the tracker.
-  var VERIFIED_ALIASES={"heather minor":"heather henry minor","yvetta":"yvetta harrison"};
+  var VERIFIED_ALIASES={"heather minor":"heather henry minor","heather minier":"heather henry minor","yvetta":"yvetta harrison","slavi jordanov":"slavisha jordanov","sasha antonova":"alexandra antonova"};
   var STRATEGIC_NAMES=["lyndsay myers","micah myers","morgan stone","ian temple","brian pol","addie ashworth","katie mastroianni","jennifer mcintyre","keisha todhunter"];
   var STRATEGIC_ORGS=[["rockford","Rockford"],["sam cooper","Sam Cooper Team"],["thrive","Thrive"]];
   var EXCLUDED=["patrick klein","tina hoffman","tina hoffman rockford","rockford","rockford homes","rockford homes deron"];

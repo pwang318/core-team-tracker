@@ -160,3 +160,6 @@ function fakeApi(state){
  const i=html.indexOf('window.lpReconcileReactivation()');assert.ok(i>html.indexOf('lpWriteHealthSnapshots();'),'reconciliation runs after the verified upload sync');
  assert.equal(R.matchAgent('Heather Minier',R.buildReportIndex(['Heather Henry-Minor'])).status,'uncertain','spelling variants are confirmed, not moved');
  console.log('upload hook tests passed');}
+// Duplicates confirmed by Nyny (Dec 8): one record per person survives.
+{const d=R.findDuplicates([{agent_name:'Heather Minier',lp:'Osgood'},{agent_name:'HEATHER HENRY-MINOR',lp:'Jordan'},{agent_name:'SLAVI JORDANOV',lp:'Said'},{agent_name:'SLAVISHA JORDANOV',lp:'Said'},{agent_name:'Sasha Antonova',lp:'Said'},{agent_name:'Alexandra Antonova',lp:'Jordan'}],[]);
+ assert.equal(d.length,3);assert.ok(d.some(g=>g.retire.some(r=>r.agent_name==='Heather Minier')&&g.keep.agent_name==='HEATHER HENRY-MINOR'));console.log('confirmed duplicate tests passed');}
