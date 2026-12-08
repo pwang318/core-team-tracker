@@ -38,6 +38,15 @@ vm.createContext(context);vm.runInContext(js,context);
  const extract=directory.slice(directory.indexOf('function displayName('),directory.indexOf('async function load()'));
  const {mergeDirectory:merge,displayName,displayEmail,displayPhone,phoneParts,comparePartners,matchesLevel,levelLabel}=vm.runInNewContext(extract+';({mergeDirectory,displayName,displayEmail,displayPhone,phoneParts,comparePartners,matchesLevel,levelLabel})');
  assert.equal(displayName('REED, ALEXIS'),'Alexis Reed');
+ // Reactivation: Amanda-owned agents moved off an LP by Power BI reconciliation are labeled and filterable.
+ const rx=merge([{name:'Lapsed Agent',lp:'Gavin',rm:'Nyny',level:'B'},{name:'New Agent',lp:'Unassigned',rm:'Amanda',level:'C'}],
+  [{agent_name:'Lapsed Agent',lp:'Unassigned',rm:'Amanda',level:'B'},{agent_name:'New Agent',lp:'Unassigned',rm:'Amanda',level:'C'}],
+  [{agent_name:'Lapsed Agent',email:''},{agent_name:'New Agent',email:''}],
+  [{agent_name:'Lapsed Agent',status:'reactivation',reason:JSON.stringify({previous_lp:'Gavin',reassigned_at:'2026-12-08T21:00:00Z'})}]);
+ assert.equal(rx[0].lp,'Unassigned');assert.equal(rx[0].rm,'Amanda');assert.equal(rx[0]._reactivation.previous_lp,'Gavin');
+ assert.equal(rx[1]._reactivation,null,'ordinary Amanda agents are not Reactivation');
+ assert.equal(merge([{name:'Lapsed Agent',lp:'Gavin'}],[{agent_name:'Lapsed Agent',lp:'Gavin',rm:'Nyny'}],[{agent_name:'Lapsed Agent'}],[{agent_name:'Lapsed Agent',status:'reactivation',reason:'{}'}])[0]._reactivation,null,'reintroduced or reassigned agents lose the label');
+ assert(directory.includes('<option value="reactivation">Amanda · Reactivation</option>')&&directory.includes('rm==="reactivation"?!!r._reactivation'));
  assert.equal(displayName('bob MCCARTHY'),'Bob McCarthy');
  assert.equal(displayName('Mary McDonald'),'Mary McDonald');
  assert.equal(displayEmail('  ALEXIS@EXAMPLE.INVALID '),'alexis@example.invalid');
