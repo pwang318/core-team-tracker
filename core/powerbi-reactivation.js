@@ -26,9 +26,10 @@
   var REASON="Missing from Latest Power BI";
   var TASK_TYPE="Reconnect Outreach"; // existing activity type, so logged outreach clears the task automatically
   var TASKS_PER_DAY=8;
-  var LIVE_LEDGER=["reactivation","ready_for_lp"];
+  var LIVE_LEDGER=["reactivation","ready_for_lp","director"];
+  var DIRECTOR="Nyny";
   // Verified aliases: the same person written differently in Power BI and the tracker.
-  var VERIFIED_ALIASES={"heather minor":"heather henry minor"};
+  var VERIFIED_ALIASES={"heather minor":"heather henry minor","yvetta":"yvetta harrison"};
   var STRATEGIC_NAMES=["lyndsay myers","micah myers","morgan stone","ian temple","brian pol","addie ashworth","katie mastroianni","jennifer mcintyre","keisha todhunter"];
   var STRATEGIC_ORGS=[["rockford","Rockford"],["sam cooper","Sam Cooper Team"],["thrive","Thrive"]];
   var EXCLUDED=["patrick klein","tina hoffman","tina hoffman rockford","rockford","rockford homes","rockford homes deron"];
@@ -133,9 +134,9 @@
       if(m.status==="uncertain"){out.uncertain.push({name:a.agent_name,lp:a.lp,rm:a.rm||"",note:m.note});return;}
       var k=canonicalKey(a.agent_name),p=profiles.get(k)||null,reasons=[];
       var strat=strategicReason(a.agent_name,p)||(opts.strategicCheck?opts.strategicCheck(a.agent_name,p):"");
-      if(strat)reasons.push(strat);
+      // Strategic / Director-owned relationships leave the LP portfolio but go to the Director, not Reactivation.
       if(EXCLUDED.indexOf(nameKey(a.agent_name))>=0)reasons.push("Excluded account");
-      if(p&&(p.relationship_status==="inactive"||p.display_name==="__HIDDEN__"||p.display_name==="__ROSTER_DELETE_V42__"))reasons.push("Archived / inactive relationship");
+      var archivedRel=!!(p&&(p.relationship_status==="inactive"||p.display_name==="__HIDDEN__"||p.display_name==="__ROSTER_DELETE_V42__"));
       if(p&&p.do_not_contact)reasons.push("Do not contact");
       (ledgerBy.get(k)||[]).forEach(function(r){if(r.status==="exception")reasons.push("Approved manual exception"+(parseLedger(r).note?": "+parseLedger(r).note:""));});
       var leads=leadsBy.get(k)||[];
@@ -146,6 +147,7 @@
       if(flagsBy.has(k))reasons.push("Unresolved LP flag");
       if(followBy.has(k))reasons.push("Open LP follow-up due "+followBy.get(k).join(", "));
       var item={name:a.agent_name,lp:a.lp,rm:a.rm||"",level:(p&&p.powerbi_level)||a.level||"",closed_past_year:Number(a.closed_past_year||(p&&p.closes_past_year)||0),
+        route:strat?"director":"amanda",newRm:strat?DIRECTOR:"Amanda",strategic:strat||"",archived:archivedRel,
         total_leads:Number(p&&p.total_leads_past_year||0),latest_lead:p&&p.latest_lead_date||"",latest_close:p&&p.latest_close_date||"",hasProfile:!!p,score:priorityScore(a,p),updated_at:a.updated_at||null};
       if(reasons.length){item.reasons=reasons;out.protected.push(item);}else out.moves.push(item);
     });
@@ -157,7 +159,7 @@
     // Outreach schedule: most productive history first, a steady number per business day.
     var load={};(ctx.openTasks||[]).forEach(function(t){load[t.work_date]=(load[t.work_date]||0)+1;});
     var days=businessDays(today,60),di=0;
-    out.moves.forEach(function(m){while(di<days.length&&(load[days[di]]||0)>=TASKS_PER_DAY)di++;m.task_date=days[Math.min(di,days.length-1)];load[m.task_date]=(load[m.task_date]||0)+1;});
+    out.moves.forEach(function(m){if(m.route==="director"){m.task_date="";return;}while(di<days.length&&(load[days[di]]||0)>=TASKS_PER_DAY)di++;m.task_date=days[Math.min(di,days.length-1)];load[m.task_date]=(load[m.task_date]||0)+1;});
     return out;
   }
 
@@ -226,34 +228,35 @@
         // 1) History first, so the previous LP/RM is never lost even if a later step fails.
         var live=ledger.filter(function(r){return canonicalKey(r.agent_name)===key&&LIVE_LEDGER.indexOf(r.status)>=0;}),created=null;
         if(!live.length){
-          var entry={v:1,category:"Reactivation",reason:REASON,previous_lp:m.lp,previous_rm:m.rm||"Unassigned",new_rm:"Amanda",reassigned_at:nowIso,
+          var dir=m.route==="director",st=dir?"director":"reactivation";
+          var entry={v:1,category:dir?"Director strategic":"Reactivation",reason:REASON,previous_lp:m.lp,previous_rm:m.rm||"Unassigned",new_rm:m.newRm,strategic:m.strategic||"",archived:!!m.archived,reassigned_at:nowIso,
             report_as_of:report.asOf||"",report_rows:planned.reportSize,historical_level:m.level,closed_past_year:m.closed_past_year,total_leads:m.total_leads,latest_lead:m.latest_lead,latest_close:m.latest_close};
-          var led=await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:m.name,agent_key:key,source:SOURCE,activity_type:"Reactivation",status:"reactivation",
+          var led=await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:m.name,agent_key:key,source:SOURCE,activity_type:dir?"Director strategic":"Reactivation",status:st,
             reason:JSON.stringify(entry),tier:m.level||null,priority_score:m.score,work_date:today,week_start:week});
           if(!Array.isArray(led)||!led.length)throw new Error("Reactivation history could not be verified");
           created=led[0];ledger.push(created);
         }
         // 2) Ownership change, conditional on the previous LP: a concurrent manual change (or another
         //    browser running the same reconciliation) always wins and nothing is duplicated.
-        var changed=await api.patch("agent_assignments?agent_name=eq."+encodeURIComponent(m.name)+"&lp=eq."+encodeURIComponent(m.lp),{lp:"Unassigned",rm:"Amanda",updated_at:nowIso});
+        var changed=await api.patch("agent_assignments?agent_name=eq."+encodeURIComponent(m.name)+"&lp=eq."+encodeURIComponent(m.lp),{lp:"Unassigned",rm:m.newRm,updated_at:nowIso});
         if(!Array.isArray(changed)||changed.length!==1){
-          if(created&&created.id!=null){await api.patch("rm_work_queue?id=eq."+encodeURIComponent(created.id)+"&status=eq.reactivation",{status:"superseded"}).catch(function(){});created.status="superseded";}
+          if(created&&created.id!=null){await api.patch("rm_work_queue?id=eq."+encodeURIComponent(created.id)+"&status=eq."+created.status,{status:"superseded"}).catch(function(){});created.status="superseded";}
           result.skipped.push({name:m.name,lp:m.lp,why:"Assignment changed by someone else during the run; left as is"});continue;
         }
         // 3) Outreach task for Amanda, once.
-        var hasTask=openTasks.some(function(t){return canonicalKey(t.agent_name)===key;});
+        var hasTask=m.route==="director"||openTasks.some(function(t){return canonicalKey(t.agent_name)===key;});
         if(!hasTask){
           var task=await api.post("rm_work_queue",{owner:"Amanda",agent_name:m.name,agent_key:key,source:SOURCE,activity_type:TASK_TYPE,status:"open",
             reason:"Reactivation · "+REASON+" · previously "+m.lp+"'s"+(m.level?" ("+m.level+")":"")+". Have a real conversation; a voicemail or unanswered text is not reactivation.",
             tier:m.level||null,priority_score:m.score,work_date:m.task_date,week_start:mondayOf(m.task_date)});
           if(!Array.isArray(task)||!task.length)throw new Error("Outreach task could not be verified");
           openTasks.push(task[0]);result.tasksCreated++;
-        }else result.tasksExisting++;
+        }else if(m.route!=="director")result.tasksExisting++;
         // 4) Partner Directory mirror.
         directory.filter(function(d){return canonicalKey(d.name)===key&&!d.archived&&d.lp===m.lp;}).forEach(function(d){d._update=true;});
         for(var j=0;j<directory.length;j++){var d=directory[j];if(!d._update)continue;delete d._update;
-          await api.patch("partner_directory?id=eq."+encodeURIComponent(d.id)+"&lp=eq."+encodeURIComponent(m.lp),{lp:"Unassigned",rm:"Amanda"}).catch(function(e){result.errors.push({name:m.name,error:"Directory: "+e.message});});}
-        result.moved.push({name:m.name,previous_lp:m.lp,previous_rm:m.rm||"Unassigned",new_rm:"Amanda",level:m.level,task_date:m.task_date});
+          await api.patch("partner_directory?id=eq."+encodeURIComponent(d.id)+"&lp=eq."+encodeURIComponent(m.lp),{lp:"Unassigned",rm:m.newRm}).catch(function(e){result.errors.push({name:m.name,error:"Directory: "+e.message});});}
+        result.moved.push({name:m.name,previous_lp:m.lp,previous_rm:m.rm||"Unassigned",new_rm:m.newRm,route:m.route,archived:!!m.archived,level:m.level,task_date:m.task_date});
       }catch(e){result.errors.push({name:m.name,error:String(e&&e.message||e)});}
     }
     var runEntry={v:1,run_at:nowIso,named:planned.reportSize,as_of:report.asOf||"",source:report.source,stamp:report.stamp||"",lp_before:planned.before,lp_total_before:planned.lpTotal,

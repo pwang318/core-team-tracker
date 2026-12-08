@@ -14,7 +14,8 @@ const idx=R.buildReportIndex(['MEGAN LYNCH','SHAYNE BOYD','HEATHER HENRY-MINOR',
 assert.equal(R.matchAgent('Megan  Lynch',idx).status,'present');
 assert.equal(R.matchAgent('Shayne D. Boyd',idx).status,'present');
 assert.equal(R.matchAgent('Heather Minor',idx).status,'present');
-assert.equal(R.matchAgent('Yvetta',idx).status,'uncertain','first-name-only records are never moved automatically');
+assert.equal(R.matchAgent('Yvetta',idx).status,'present','Yvetta is confirmed as Yvetta Harrison and stays with her LP');
+assert.equal(R.matchAgent('Megan',idx).status,'uncertain','other first-name-only records are never moved automatically');
 assert.equal(R.matchAgent('Katherine Rosa',idx).status,'uncertain');
 assert.equal(R.matchAgent('Calum Dilbert',idx).status,'missing');
 
@@ -58,10 +59,15 @@ const ctx={
 };
 const p=R.plan(ctx,report,{today});
 const names=a=>a.map(x=>x.name).sort();
-assert.deepEqual(names(p.moves),['Lapsed Producer','Lapsed Small','Old Funding']);
-assert.deepEqual(names(p.protected),['Builder Pat','Closing Soon','Excepted Agent','Flagged Agent','Gone Inactive','Open Buyer','Sam Cooper Teammate']);
+assert.deepEqual(names(p.moves),['Builder Pat','Gone Inactive','Lapsed Producer','Lapsed Small','Old Funding','Sam Cooper Teammate']);
+assert.deepEqual(names(p.protected),['Closing Soon','Excepted Agent','Flagged Agent','Open Buyer']);
+const route=n=>p.moves.find(m=>m.name===n);
+assert.equal(route('Builder Pat').route,'director');assert.equal(route('Builder Pat').newRm,'Nyny','strategic partners go to the Director');
+assert.equal(route('Sam Cooper Teammate').newRm,'Nyny');
+assert.equal(route('Gone Inactive').newRm,'Amanda','archived relationships go to Amanda for Reactivation');assert.ok(route('Gone Inactive').archived);
+assert.equal(route('Builder Pat').task_date,'','no outreach task for Director-owned strategic partners');
 assert.equal(p.moves[0].name,'Lapsed Producer','historically productive relationships come first');
-assert.equal(p.lpTotal,51);assert.equal(p.lpTotalAfter,48);
+assert.equal(p.lpTotal,51);assert.equal(p.lpTotalAfter,45);
 assert.equal(p.after.Gavin,p.before.Gavin-1);
 assert.equal(p.blocked,'');
 assert.equal(p.moves[0].task_date,'2026-12-08');
@@ -93,7 +99,9 @@ function fakeApi(state){
  const rows=many.concat(['MEGAN LYNCH']).map(n=>({LO:'DANIEL SA',Agent:n,Level:'C','Total Leads Past Year':1,'Closed Past Year':0,'Latest Lead (In Velocify)':'2026-12-03'}));
  const first=await R.reconcile(api,{rows,today});
  assert.equal(first.check.ok,true,first.check.errors.join('; '));
- assert.equal(first.result.moved.length,3);assert.equal(first.result.errors.length,0,JSON.stringify(first.result.errors));
+ assert.equal(first.result.moved.length,6);
+ assert.equal(state.agent_assignments.find(a=>a.agent_name==='Builder Pat').rm,'Nyny');assert.equal(state.agent_assignments.find(a=>a.agent_name==='Builder Pat').lp,'Unassigned');
+ assert.equal(R.parseLedger(state.rm_work_queue.find(r=>r.agent_name==='Builder Pat'&&r.owner==='Reactivation Ledger')).previous_lp,'Said');assert.equal(first.result.errors.length,0,JSON.stringify(first.result.errors));
  const lapsed=state.agent_assignments.find(a=>a.agent_name==='Lapsed Producer');
  assert.equal(lapsed.lp,'Unassigned');assert.equal(lapsed.rm,'Amanda');assert.equal(lapsed.level,'A','production classification preserved');
  const led=state.rm_work_queue.find(r=>r.owner==='Reactivation Ledger'&&r.agent_name==='Lapsed Producer');
@@ -101,12 +109,12 @@ function fakeApi(state){
  assert.equal(entry.previous_lp,'Gavin');assert.equal(entry.previous_rm,'Nyny');assert.equal(entry.reason,'Missing from Latest Power BI');assert.ok(entry.reassigned_at);
  assert.equal(state.partner_directory[0].lp,'Unassigned');
  const tasks=()=>state.rm_work_queue.filter(r=>r.owner==='Amanda'&&r.source===R.SOURCE&&r.status==='open');
- assert.equal(tasks().length,3);
+ assert.equal(tasks().length,4,'Amanda gets one task per Reactivation agent, none for strategic');
  assert.equal(first.verifiedTotal,first.plan.lpTotalAfter);
  const second=await R.reconcile(api,{rows,today});
  assert.equal(second.plan.moves.length,0,'a repeated upload moves nobody again');
- assert.equal(tasks().length,3,'no duplicate outreach tasks');
- assert.equal(state.rm_work_queue.filter(r=>r.owner==='Reactivation Ledger'&&r.status==='reactivation').length,3,'no duplicate history');
+ assert.equal(tasks().length,4,'no duplicate outreach tasks');
+ assert.equal(state.rm_work_queue.filter(r=>r.owner==='Reactivation Ledger'&&['reactivation','director'].includes(r.status)).length,6,'no duplicate history');
  // Reappearing on Power BI does not return the agent to an LP.
  const back=await R.reconcile(api,{rows:rows.concat([{LO:'DANIEL SA',Agent:'LAPSED PRODUCER',Level:'A','Total Leads Past Year':3,'Closed Past Year':1,'Latest Lead (In Velocify)':'2026-12-05'}]),today});
  assert.equal(state.agent_assignments.find(a=>a.agent_name==='Lapsed Producer').lp,'Unassigned');
