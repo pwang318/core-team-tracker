@@ -148,9 +148,22 @@ function hasFullContact(r){return !!(String(r.phone||"").trim()&&displayEmail(r.
 const levelRank={Channel:0,A:1,B:2,C:3,Builder:4};
 // Channel is the production overlay (10+ trailing-12-month closings), not a separate Power BI source grade.
 function isChannel(r){return r._channel===true||r.level==="Channel"}
+// Builder is a company affiliation, independent of Power BI production grade.
+function builderCompany(d,profile){
+ const company=String(profile?.brokerage||"").trim();
+ if(/^rockford(?:\s+homes)?$/i.test(company))return "Rockford Homes";
+ if(/^thrive(?:\s+(?:cos\.?|companies|homes|development))?$/i.test(company))return "Thrive";
+ // Prefer saved company emails; directory email is also evidence when profile contact is missing or different.
+ for(const email of [profile?.email,d.email]){
+  const domain=String(email||"").trim().toLowerCase().split("@").pop();
+  if(/^(?:rockfordhomes\.(?:com|net))$/.test(domain))return "Rockford Homes";
+  if(domain==="thrivecos.com")return "Thrive";
+ }
+ return "";
+}
 function isBuilder(r){return r._builder===true||r.level==="Builder"}
 function matchesLevel(r,level){return !level||(level==="Channel"?isChannel(r):level==="Builder"?isBuilder(r):level==="A"?r.level==="A"||r.level==="Channel":r.level===level)}
-function levelLabel(r){return isChannel(r)&&r.level!=="Channel"?(r.level?r.level+" · Channel":"Channel"):isBuilder(r)&&r.level!=="Builder"?(r.level?r.level+" · Builder":"Builder"):r.level||"—"}
+function levelLabel(r){return [r.level,isChannel(r)&&r.level!=="Channel"?"Channel":null,isBuilder(r)&&r.level!=="Builder"?"Builder":null].filter(Boolean).join(" · ")||"—"}
 const compareNames=(a,b)=>displayName(a.name).localeCompare(displayName(b.name),undefined,{sensitivity:"base",numeric:true});
 function comparePartners(a,b,sort){
  if(sort==="name-desc")return -compareNames(a,b);
@@ -182,17 +195,18 @@ function mergeDirectory(directory,assignments,profiles){
   seen.add(key);roster.push({name:profile.agent_name,lp:normalizedLP(assignment?.lp),rm:assignment?.rm||"",level:profile.powerbi_level,phone:profile.phone||"",email:profile.email||"",archived:false,_derived:true});
  }
  return roster.map(d=>{const assignment=a.get(identity(d.name)),profile=p.get(identity(d.name)),lp=normalizedLP(assignment?.lp);
+ const company=builderCompany(d,profile);
  const issue=!assignment?"Assignment missing or ambiguous":lp==="Unassigned"&&String(assignment.lp||"").trim()&&!["unassigned","__removed__"].includes(String(assignment.lp).trim().toLowerCase())?"Unrecognized LP in shared record":lp==="Unassigned"&&d.lp&&normalizedLP(d.lp)!=="Unassigned"?"LP assignment differs between directory and shared record":!profile?"Contact profile missing or ambiguous":d.email&&profile.email&&d.email.trim().toLowerCase()!==profile.email.trim().toLowerCase()?"Email differs between the shared profile and directory":"";
- return {...d,_directory:d,_assignment:assignment,_assignmentAmbiguous:a.has(identity(d.name))&&!assignment,_profile:profile,_channel:Number(profile?.closes_past_year)>=10,_builder:d.level==="Builder"||assignment?.level==="Builder",_conflict:!!issue,_issue:issue,lp,rm:assignment?.rm||"",level:["A","B","C","Builder","Channel"].includes(assignment?.level)?assignment.level:profile?.powerbi_level||d.level,phone:profile?.phone||d.phone||"",email:profile?.email||d.email||"",archived:!!(d.archived||assignment?.lp==="__REMOVED__"||removedProfile(profile))};
+ return {...d,_directory:d,_assignment:assignment,_assignmentAmbiguous:a.has(identity(d.name))&&!assignment,_profile:profile,_channel:Number(profile?.closes_past_year)>=10,_builder:!!company||d.level==="Builder"||assignment?.level==="Builder",_builderCompany:company,_conflict:!!issue,_issue:issue,lp,rm:assignment?.rm||"",level:["A","B","C","Builder","Channel"].includes(assignment?.level)?assignment.level:profile?.powerbi_level||d.level,phone:profile?.phone||d.phone||"",email:profile?.email||d.email||"",archived:!!(d.archived||assignment?.lp==="__REMOVED__"||removedProfile(profile))};
  });
 }
 async function load(){if(loading)return loading;loading=(async()=>{try{
- const [directory,assignments,profiles]=await Promise.all([api("partner_directory?select=*&order=name.asc&limit=1000"),api("agent_assignments?select=agent_name,lp,rm,level,updated_at&order=agent_name.asc&limit=1000"),api("agent_profiles?select=agent_name,phone,email,updated_at,relationship_status,display_name,powerbi_last_seen_at,powerbi_level,closes_past_year&order=agent_name.asc&limit=1000")]);
+ const [directory,assignments,profiles]=await Promise.all([api("partner_directory?select=*&order=name.asc&limit=1000"),api("agent_assignments?select=agent_name,lp,rm,level,updated_at&order=agent_name.asc&limit=1000"),api("agent_profiles?select=agent_name,phone,email,updated_at,relationship_status,display_name,powerbi_last_seen_at,powerbi_level,closes_past_year,brokerage&order=agent_name.asc&limit=1000")]);
  if(![directory,assignments,profiles].every(Array.isArray))throw Error("Incomplete shared response");
  const nextRows=mergeDirectory(directory,assignments,profiles),changed=!lastSync||JSON.stringify(nextRows)!==JSON.stringify(rows);rows=nextRows;lastSync=new Date();
  $("status").dataset.state="ok";$("status").hidden=true;$("status").textContent="";if(changed)render();else updateReviewButton()
  }catch(e){$("status").dataset.state="error";$("status").hidden=false;$("status").textContent="Couldn’t refresh the directory. Retrying…"+(lastSync?" Last update: "+lastSync.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"")}})().finally(()=>loading=null);return loading}
-function filteredRows(){const q=$("search").value.trim().toLowerCase(),rm=$("rm").value,level=$("level").value,contact=$("contactfilter").value,sort=$("sort").value,digits=q.replace(/\D/g,"");return rows.filter(r=>r.archived===archived&&(!reviewOnly||r._conflict)&&(!lp||r.lp===lp)&&(!rm||(rm==="unassigned"?!r.rm:r.rm===rm))&&matchesLevel(r,level)&&(!contact||(contact==="complete"?hasFullContact(r):!hasFullContact(r)))&&(!q||[r.name,displayName(r.name),displayName(r.name).split(" ").reverse().join(" "),r.phone,displayPhone(r.phone),displayEmail(r.email),r.lp,r.rm].join(" ").toLowerCase().includes(q)||(/^[+\d\s().-]+$/.test(q)&&digits.length>=3&&String(r.phone||"").replace(/\D/g,"").includes(digits)))).sort((a,b)=>comparePartners(a,b,sort))}
+function filteredRows(){const q=$("search").value.trim().toLowerCase(),rm=$("rm").value,level=$("level").value,contact=$("contactfilter").value,sort=$("sort").value,digits=q.replace(/\D/g,"");return rows.filter(r=>r.archived===archived&&(!reviewOnly||r._conflict)&&(!lp||r.lp===lp)&&(!rm||(rm==="unassigned"?!r.rm:r.rm===rm))&&matchesLevel(r,level)&&(!contact||(contact==="complete"?hasFullContact(r):!hasFullContact(r)))&&(!q||[r.name,displayName(r.name),displayName(r.name).split(" ").reverse().join(" "),r.phone,displayPhone(r.phone),displayEmail(r.email),r._builderCompany,r.lp,r.rm].join(" ").toLowerCase().includes(q)||(/^[+\d\s().-]+$/.test(q)&&digits.length>=3&&String(r.phone||"").replace(/\D/g,"").includes(digits)))).sort((a,b)=>comparePartners(a,b,sort))}
 function csvCell(value){let v=String(value??"");if(/^[\s\u0000-\u001f]*[=+\-@]/.test(v)||/^[\t\r\n]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'}
 function buildPartnerCSV(data){const headers=["Partner","Level","LP","RM","Phone","Email","Meeting date","Meeting status","Follow-up / notes"];const ordered=data;return "\uFEFF"+[headers,...ordered.map(r=>[displayName(r.name),levelLabel(r),r.lp,r.rm||"Unassigned",displayPhone(r.phone),displayEmail(r.email),"","",""])].map(row=>row.map(csvCell).join(",")).join("\r\n")+"\r\n"}
 function exportPartners(){const filtered=filteredRows();if(!filtered.length)return;const scope=[lp,$("rm").value,$("level").value,archived?"archived":"active"].filter(Boolean).join("-").replace(/[^a-zA-Z0-9-]/g,"");const date=new Date().toLocaleDateString("en-CA");const blob=new Blob([buildPartnerCSV(filtered)],{type:"text/csv;charset=utf-8;"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="partner-directory-"+scope+"-"+date.replace(/[^0-9-]/g,"-")+".csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
@@ -297,7 +311,7 @@ function render(){
   if(r._conflict){const flag=el("span","⚠","identity-flag");flag.title=r._issue+" — review in Manage Assignments";flag.setAttribute("role","img");flag.setAttribute("aria-label",flag.title);heading.append(flag);}
   const toggle=btn("History",()=>openPartnerHistory(r));toggle.className="history-toggle";toggle.setAttribute("aria-haspopup","dialog");toggle.setAttribute("aria-controls","partnerhistorydialog");toggle.setAttribute("aria-label","Relationship history for "+name);
   partner.append(heading,toggle);identityCell.append(avatar,partner);
-  const tier=el("div","","meta tier");tier.dataset.level=isChannel(r)?"Channel":isBuilder(r)?"Builder":r.level;tier.append(el("span",levelLabel(r),"badge"));tier.setAttribute("aria-label","Level "+levelLabel(r));if(isChannel(r))tier.title="Channel · 10+ closings in the rolling 12 months";else if(isBuilder(r))tier.title="Builder relationship · shared level "+r.level;
+  const tier=el("div","","meta tier");tier.dataset.level=isChannel(r)?"Channel":isBuilder(r)?"Builder":r.level;tier.append(el("span",levelLabel(r),"badge"));tier.setAttribute("aria-label","Level "+levelLabel(r));if(isChannel(r))tier.title="Channel · 10+ closings in the rolling 12 months";if(isBuilder(r))tier.title=[tier.title,r._builderCompany||"Builder relationship","Shared level "+r.level].filter(Boolean).join(" · ");
   card.append(identityCell,tier,el("div",r.lp,"meta lp"),el("div",r.rm||"Unassigned","meta rm"),phone.display?(phone.tel?link(phone.display,"tel:"+phone.tel,"contact phone"):el("span",phone.display,"contact phone")):el("span","No phone","contact phone missing"),email?link(email,"mailto:"+email,"contact email"):el("span","No email","contact email missing"));
   if(editing){const actions=el("div","","actions");actions.append(btn("Edit",()=>openEdit(r)));card.append(actions);}
   return card

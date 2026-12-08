@@ -71,10 +71,30 @@ vm.createContext(context);vm.runInContext(js,context);
  assert.equal(builders.filter(r=>matchesLevel(r,'Builder')).length,1);
  assert.equal(builders.filter(r=>matchesLevel(r,'C')).length,1);
  assert.equal(levelLabel(builders[0]),'C · Builder');
+ // Company-based builders keep their source grade; both company domains and brokerage names are recognized.
+ const builderAffiliations=merge([
+  {name:'Rockford A',level:'A',email:'r@ROCKFORDHOMES.COM'},
+  {name:'Rockford B',level:'B'},
+  {name:'Thrive C',level:'C'},
+  {name:'Thrive A',level:'A',email:'t@thrivecos.com'},
+  {name:'Other Agent',level:'C',email:'thrive@other.invalid'},
+  {name:'False Match',level:'C',email:'a@notrockfordhomes.com'},
+  {name:'Archived Rep',level:'C',email:'a@rockfordhomes.com',archived:true}
+ ],[],[
+  {agent_name:'Rockford B',powerbi_level:'B',email:'r@rockfordhomes.net'},
+  {agent_name:'Thrive C',powerbi_level:'C',brokerage:' Thrive '},
+  {agent_name:'Thrive A',powerbi_level:'A',closes_past_year:10}
+ ]);
+ assert.deepEqual(Array.from(builderAffiliations.filter(r=>!r.archived&&matchesLevel(r,'Builder')),r=>r.name),['Rockford A','Rockford B','Thrive C','Thrive A']);
+ assert.equal(levelLabel(builderAffiliations[0]),'A · Builder');
+ assert.equal(levelLabel(builderAffiliations[3]),'A · Channel · Builder');
+ assert.equal(builderAffiliations.filter(r=>matchesLevel(r,'A')).length,2);
+ assert.equal(builderAffiliations.find(r=>r.name==='Archived Rep').archived,true);
+
  assert.equal(channelRows.filter(r=>matchesLevel(r,'Channel')&&r.lp==='Gavin').length,1);
  assert.equal(levelLabel(channelRows[0]),'A · Channel');
  assert.equal(channelRows.slice().sort((a,b)=>comparePartners(a,b,'level-asc'))[0].name,'Chris Reed');
- assert(directory.includes('powerbi_level,closes_past_year&order')&&directory.includes('&&matchesLevel(r,level)&&'));
+ assert(directory.includes('powerbi_level,closes_past_year,brokerage&order')&&directory.includes('&&matchesLevel(r,level)&&'));
 const payload=html.match(/var agentRows=up\.map\(function\(u\)\{return\{([^}]+)\}/)[1];assert(!/\blp:|\brm:|\bpriority:|\badded:/.test(payload),'Power BI production import cannot include ownership');
  assert(html.includes('lpSyncAgentProfilesFromUpload(validPbRows)')&&html.includes('(ctExcludedFromActiveAgentRoster(rawName)||ctInactiveRosterNames.has(key))&&!existingByKey[key]'),'Existing removed profiles receive source-only stamps; missing removed aliases are not created');
  assert(html.includes('excludedProfiles=')&&html.includes('duplicateRows='),'Receipts retain exclusions and duplicate counts');
