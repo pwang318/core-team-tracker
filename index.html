@@ -13964,7 +13964,7 @@ async function importLpTuesday(input){
     window._v62LpImportResult={snapshotRows:rows.length,pipelineRows:pipelineRows.length,pipeline:pipelineResult,pipelineError:pipelineError,pipelineSkipped:pipelineSkipped};
     const countText=LPS.map(lp=>lp+' '+(counts[lp]||0)).join(' · ');
     const pipelineText=pipelineError?'task sync failed: '+pipelineError:pipelineResult?(pipelineResult.tuesday_worklist_count+' Tuesday tasks ('+pipelineResult.tuesday_completed_count+' complete, '+pipelineResult.tuesday_remaining_count+' remaining)'):'standalone LP snapshot only; core tasks unchanged';
-    if(st){st.className='ct-v56-status '+(pipelineError?'err':'ok');st.textContent='Loaded '+rows.length+' LP Tuesday calls · '+countText+(mergedRows?' · '+mergedRows+' duplicate/1st+2nd rows merged':'')+(missingBuyer?' · '+missingBuyer+' buyer contacts need review':'')+(unassigned?' · '+unassigned+' LP unassigned':'')+(pipelineSkipped?' · '+pipelineText:' · '+pipelineRows.length+' pipeline rows · '+pipelineText)}
+    if(st){st.className='ct-v56-status '+(pipelineError?'err':'ok');st.textContent='Purchase calls · '+rows.length+' · '+countText+(mergedRows?' · '+mergedRows+' duplicate/1st+2nd rows merged':'')+(missingBuyer?' · '+missingBuyer+' buyer contacts need review':'')+(unassigned?' · '+unassigned+' LP unassigned':'')+(pipelineSkipped?' · '+pipelineText:' · '+pipelineRows.length+' pipeline rows · '+pipelineText)}
     await v63RefreshHubStatuses();if(window.currentUser)await v63RefreshHubStatuses();if(window.currentUser)await loadLp(window.currentUser);if(typeof window.rmRefreshActiveContractBuyerAgents==='function')window.rmRefreshActiveContractBuyerAgents(true).catch(()=>{});if(typeof window.ctV56RefreshManagementStatus==='function')window.ctV56RefreshManagementStatus();
   }catch(e){console.error(e);if(st){st.className='ct-v56-status err';st.textContent='LP upload not applied: '+(e.message||e)}}finally{input.value=''}
 }
@@ -14022,7 +14022,7 @@ async function importCombinedTuesday(input){
     if(status){
       status.className='ct-v56-status '+(lpOk&&rmOk?'ok':'err');
       const task=lpResult.pipeline||{},parts=[];
-      parts.push(lpOk?'LP snapshot '+(lpResult.snapshotRows||0)+' rows':'LP snapshot/task sync needs attention');
+      parts.push(lpOk?'Purchase calls · '+(lpResult.snapshotRows||0):'LP snapshot/task sync needs attention');
       parts.push(rmOk?'RM listing list '+(rmResult.snapshotRows||0)+' rows':'RM import needs attention');
       if(lpOk)parts.push('Core Tuesday tasks '+(task.tuesday_worklist_count||0)+' total, '+(task.tuesday_assigned_count||0)+' assigned, '+(task.tuesday_completed_count||0)+' complete, '+(task.tuesday_remaining_count||0)+' remaining');
       if(lpResult.pipelineError)parts.push('LP task sync failed: '+lpResult.pipelineError);
@@ -14045,7 +14045,7 @@ async function v63RefreshHubStatuses(){
     const headers=(rows||[]).filter(r=>/\[TUE_SPLIT_V310\]/.test(String(r.notes||''))&&['LP_HEADER','RM_HEADER'].includes(meta(r.notes,'TUE_PLAN_LANE')));
     const latest=lane=>headers.filter(r=>meta(r.notes,'TUE_PLAN_LANE')===lane).sort((a,b)=>Date.parse(b.created_at||0)-Date.parse(a.created_at||0))[0]||null;
     const lp=latest('LP_HEADER'),rm=latest('RM_HEADER');
-    const paint=(el,row,label)=>{if(!el)return;if(!row){el.className='ct-v56-status';el.textContent='No '+label+' Tuesday workbook uploaded for this week yet.';return}const n=meta(row.notes,'ROW_COUNT')||'0',f=meta(row.notes,'SOURCE_FILE')||label+' workbook';let extra='';if(label==='LP'){const cs=LPS.map(x=>x+' '+(meta(row.notes,'LP_'+x.toUpperCase())||'0')).join(' · '),m=Number(meta(row.notes,'MERGED_ROWS')||0);extra=' · '+cs+(m?' · '+m+' duplicate/1st+2nd rows merged':'')}else if(label==='RM'){const m=Number(meta(row.notes,'MERGED_ROWS')||0);if(m)extra=' · '+m+' duplicate/1st+2nd rows merged'}el.className='ct-v56-status ok';el.textContent='Loaded '+n+' '+label+' Tuesday rows · '+f+extra+' · week of '+w+' ✓'};
+    const paint=(el,row,label)=>{if(!el)return;if(!row){el.className='ct-v56-status';el.textContent='No '+label+' Tuesday workbook uploaded for this week yet.';return}const n=meta(row.notes,'ROW_COUNT')||'0',f=meta(row.notes,'SOURCE_FILE')||label+' workbook';let extra='';if(label==='LP'){const cs=LPS.map(x=>x+' '+(meta(row.notes,'LP_'+x.toUpperCase())||'0')).join(' · '),m=Number(meta(row.notes,'MERGED_ROWS')||0);extra=' · '+cs+(m?' · '+m+' duplicate/1st+2nd rows merged':'')}else if(label==='RM'){const m=Number(meta(row.notes,'MERGED_ROWS')||0);if(m)extra=' · '+m+' duplicate/1st+2nd rows merged'}el.className='ct-v56-status ok';el.textContent=(label==='LP'?'Purchase calls · '+n:'Loaded '+n+' RM Tuesday rows')+' · '+f+extra+' · week of '+w+' ✓'};
     paint(lpSt,lp,'LP');paint(rmSt,rm,'RM');
     if(mg){mg.className='ct-v56-status'+(lp||rm?' ok':'');mg.textContent=(lp?'LP list loaded':'LP list missing')+' · '+(rm?'RM list loaded':'RM list missing')+' · week of '+w;}
   }catch(e){console.warn('Weekly Hub status refresh failed',e);[lpSt,rmSt,mg].forEach(el=>{if(el){el.className='ct-v56-status err';el.textContent='Could not verify weekly upload status. Refresh and retry.';}})}
