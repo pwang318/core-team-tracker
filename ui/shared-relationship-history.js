@@ -58,6 +58,45 @@ function reviewSections(intelligence,recommendation){
  const actions=lines.length&&lines.every(l=>/^\s*-\s+/.test(l))?lines.map(l=>l.replace(/^\s*-\s+/,"").trim()):null;
  return {production,growth:growthMatch?.[1]||"",conversation:conversationMatch?.[1]||"",next,actions,suggested:suggested?.[1]||""};
 }
+
+// Parse only the known Power BI review format. Keep every unmatched qualifier.
+function productionSnapshot(value,recordDate){
+ const raw=String(value||'').trim();
+ const match=raw.match(/^Power BI \(([^)]+),\s*rolling 12 months\):\s*([\d,]+) leads?\s*·\s*([\d,]+) closings?\s*·\s*Level (Channel|Builder|A|B|C)\.\s*/i);
+ if(!match)return null;
+ let remainder=raw.slice(match[0].length);
+ const takeDate=label=>{
+  const pattern=new RegExp('\\b'+label+':\\s*(\\d{1,2}/\\d{1,2}/\\d{2,4}|\\d{4}-\\d{2}-\\d{2}|[A-Za-z]+\\s+\\d{1,2}(?:,\\s*\\d{4})?)\\.(?:\\s*|$)','i');
+  const found=remainder.match(pattern);if(!found)return '';
+  remainder=remainder.replace(pattern,' ').trim();
+  return formatNoteDates(found[1],recordDate);
+ };
+ const lastLead=takeDate('Last lead'),lastClosing=takeDate('Last closing');
+ return {reportDate:formatNoteDates(match[1],recordDate),leads:match[2],closings:match[3],level:match[4],lastLead,lastClosing,context:formatNoteDates(remainder.trim(),recordDate)};
+}
+function renderProduction(value,recordDate){
+ if(!String(value||'').trim())return null;
+ const snapshot=productionSnapshot(value,recordDate),section=styled('section',null,'production-snapshot');
+ if(!document.getElementById('production-snapshot-style')){
+  const css=node('style',productionStyles);css.id='production-snapshot-style';document.head.append(css);
+ }
+ const heading=styled('div',null,'production-heading');heading.append(node('h4','Production at a glance'));
+ section.append(heading);
+ if(!snapshot){section.append(styled('p',formatNoteDates(value,recordDate),'production-context'));return section}
+ const level=styled('span','Level '+snapshot.level,'production-level');level.dataset.level=snapshot.level;level.title='Level as reported in this review';heading.append(level);
+ section.append(styled('div','Power BI · Rolling 12 months · '+snapshot.reportDate,'production-source'));
+ const grid=styled('div',null,'production-grid');
+ for(const [label,total,dateLabel,date] of [['Referred leads',snapshot.leads,'Last lead',snapshot.lastLead],[/confirm.*fund/i.test(snapshot.context)?'Reported closings':'Closings',snapshot.closings,'Last closing',snapshot.lastClosing]]){
+  const tile=styled('div',null,'production-tile');
+  tile.append(styled('div',label,'production-label'),styled('strong',total,'production-number'),styled('div',dateLabel+': '+(date||'Not recorded'),'production-date'));grid.append(tile);
+ }
+ section.append(grid);
+ if(snapshot.context)section.append(styled('p',snapshot.context,'production-context'));
+ return section;
+}
+
+const productionStyles="\n .production-snapshot{min-width:0;margin:12px 0;overflow-wrap:anywhere}\n .production-snapshot .production-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px}\n .production-snapshot .production-heading h4{font-size:13px;font-weight:750;margin:0;text-transform:none;letter-spacing:normal;color:inherit;opacity:1}\n .production-level{font-size:11px;font-weight:700;border-radius:5px;padding:3px 7px;background:#e9edf2;color:#41556a;white-space:nowrap}\n .production-level[data-level=\"A\"],.production-level[data-level=\"Channel\"]{background:#e1f2e9;color:#24684e}\n .production-level[data-level=\"B\"]{background:#e5effb;color:#24577a}\n .production-source,.production-date{font-size:11px;line-height:1.45;color:inherit;opacity:.8}\n .production-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}\n .production-tile{background:var(--surface-2,#f3f6f9);border:1px solid var(--border,#dce4ec);border-radius:8px;padding:10px;min-width:0}\n .production-label{font-size:12px;font-weight:600;line-height:1.3}\n .production-number{display:block;font-size:25px;font-weight:750;line-height:1.25;margin:3px 0;font-variant-numeric:tabular-nums}\n .production-snapshot .production-context{font-size:12px;line-height:1.55;margin:8px 0 0;white-space:pre-wrap}\n";
+
 function card(x,latest){
  const detail=styled("details",null,"rel-card"+(latest?" rel-latest":""));detail.open=!!latest;
  detail.dataset.noteId=String(x.id);
@@ -69,9 +108,9 @@ function card(x,latest){
  const fields=styled("div",null,"rel-fields");
  const field=(label,value)=>{if(!value)return;const item=styled("div",null,"rel-field");item.append(node("h4",label),node("p",formatNoteDates(value,x.date)));fields.append(item)};
  const sections=reviewSections(x.intelligence,x.recommendation);
+ const production=renderProduction(clean(sections.production),x.date);if(production)fields.append(production);
+ field("Relationship focus",clean(sections.growth));
  field("Relationship notes",clean(x.summary)||"No written note");
- field("Business performance",clean(sections.production));
- field("Growth opportunity",clean(sections.growth));
  if(sections.actions){const item=styled("div",null,"rel-field"),list=styled("ul",null,"rel-action-list");item.append(node("h4","Next steps"),list);for(const action of sections.actions)list.append(node("li",formatNoteDates(action,x.date)));fields.append(item)}
  else field("Next steps",clean(sections.next));
  field("Conversation focus",clean(sections.conversation));
@@ -161,6 +200,6 @@ function mount(host,name,opts={}){
  };
  role.onchange=search.oninput=()=>{limit=20;paint()};refresh.onclick=()=>reload(false);void reload();watch(section,reload,opts.active);return section;
 }
- root.SharedRelationshipHistory={mount,load,visible,watch,humanDate,formatNoteDates};
- if(typeof module==='object'&&module.exports)module.exports={visible,latestDatedNote,latestNoteLabel,reviewSections,humanDate,formatNoteDates};
+ root.SharedRelationshipHistory={mount,load,visible,watch,humanDate,formatNoteDates,reviewSections,productionSnapshot,renderProduction};
+ if(typeof module==='object'&&module.exports)module.exports={productionSnapshot,renderProduction,visible,latestDatedNote,latestNoteLabel,reviewSections,humanDate,formatNoteDates};
 })(typeof window!=='undefined'?window:globalThis);
