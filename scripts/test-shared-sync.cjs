@@ -22,6 +22,16 @@ vm.createContext(context);vm.runInContext(js,context);
  assert(calls.includes('profiles')&&calls.includes('calls')&&calls.includes('assignments'),'Rapid distinct events retain all affected refreshes');
  calls=[];context.userTyping=true;await context.refreshLpSharedData('call_logs');assert.equal(timers.size,0);context.userTyping=false;await context.refreshLpSharedData('queued');fn=[...timers.values()].pop();timers.clear();await fn();assert(calls.includes('calls'),'Editing defers rather than discards events');
  context.window.__ctPowerBiImporting=true;await context.refreshLpSharedData('agent_profiles');assert.equal(timers.size,0);
+ // A stalled response cannot leave the directory stuck on "Connecting".
+ const apiCode=directory.slice(directory.indexOf('async function api('),directory.indexOf('function displayName('));
+ let aborted=false,deadline;
+ const stalled=new AbortController();
+ const requestContext={endpoint:'https://example.invalid/',apiKey:'test',AbortController:class{constructor(){this.signal=stalled.signal}abort(){aborted=true;stalled.abort()}},fetch:()=>new Promise(()=>{}),setTimeout:fn=>{deadline=fn;return 1},clearTimeout:()=>{}};
+ const request=vm.runInNewContext(apiCode+';api',requestContext)('partner_directory');
+ deadline();await assert.rejects(request,/timed out/);assert(aborted);
+ const successful=vm.runInNewContext(apiCode+';api',{...requestContext,AbortController,fetch:async(_url,opts)=>{assert.equal(opts.method,'GET');assert.equal(opts.headers['Content-Type'],undefined);assert(opts.signal);return {ok:true,json:async()=>[{name:'Partner'}]}},setTimeout,clearTimeout});
+ assert.equal((await successful('partner_directory'))[0].name,'Partner');
+ assert(directory.includes('restoreDirectoryView();load();')&&directory.includes('if(busy||!liveReady)return;')&&directory.includes('Retry now')&&directory.includes('sessionStorage.setItem("core-directory-view-v1"'));
  const extract=directory.slice(directory.indexOf('function displayName('),directory.indexOf('async function load()'));
  const {mergeDirectory:merge,displayName,displayEmail,displayPhone,phoneParts,comparePartners,matchesLevel,levelLabel}=vm.runInNewContext(extract+';({mergeDirectory,displayName,displayEmail,displayPhone,phoneParts,comparePartners,matchesLevel,levelLabel})');
  assert.equal(displayName('REED, ALEXIS'),'Alexis Reed');
