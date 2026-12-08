@@ -5691,7 +5691,23 @@ async function handleUpload(input){
       var assignmentSyncOk=true;
       if(agentRows.length){
         try{
-          await sbFetch("POST","agent_assignments?on_conflict=agent_name",agentRows);
+          // Production import must never upsert existing ownership rows.
+          var sharedOwners=await sbFetch("GET","agent_assignments?select=agent_name,lp,rm&limit=5000");
+          if(!Array.isArray(sharedOwners)||sharedOwners.length>=5000)throw new Error("Cannot verify ownership roster; import stopped.");
+          var ownerIndex=new Map();
+          sharedOwners.forEach(function(a){var k=assignmentKey(a.agent_name);if(!ownerIndex.has(k))ownerIndex.set(k,[]);ownerIndex.get(k).push(a);});
+          for(var ai=0;ai<agentRows.length;ai++){
+            var prod=agentRows[ai],key=assignmentKey(prod.agent_name),matches=ownerIndex.get(key)||[];
+            if(matches.some(function(a){return a.lp==="__REMOVED__";}))continue;
+            if(matches.length>1)throw new Error("Ambiguous assignment identity: "+prod.agent_name+"; resolve duplicate before import.");
+            if(matches.length){
+              await sbFetch("PATCH","agent_assignments?agent_name=eq."+encodeURIComponent(matches[0].agent_name),{level:prod.level,closed_past_year:prod.closed_past_year});
+            }else{
+              // Plain insert, never merge: a concurrent manual assignment must win.
+              await sbFetch("POST","agent_assignments",{agent_name:prod.agent_name,level:prod.level,closed_past_year:prod.closed_past_year,lp:"Unassigned"});
+              ownerIndex.set(key,[{agent_name:prod.agent_name,lp:"Unassigned"}]);
+            }
+          }
         }catch(assignErr){
           assignmentSyncOk=false;
           console.warn("agent_assignments sync failed:",assignErr.message);
