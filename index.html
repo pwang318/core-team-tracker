@@ -2132,7 +2132,7 @@ function ctRosterEligible(a){return !!a && !ctRosterRemoved(a[0]) && !ctRosterNu
 // relationship_status field, so this cross-reference is needed wherever that array is used to
 // decide who's eligible for active work). Best-effort: if this hasn't loaded yet when a screen
 // first renders, nothing is excluded — the same tolerance already used elsewhere for admin views.
-async function loadInactiveRosterNames(){
+async function loadInactiveRosterNames(strict=false){
   // A removed agent can be represented by either the current relationship_status=inactive flag
   // or the legacy agent_assignments lp=__REMOVED__ sentinel. Union both so Power BI uploads
   // can never accidentally resurrect a removed agent, even if one of the two database fields
@@ -2140,25 +2140,27 @@ async function loadInactiveRosterNames(){
   try{
     var results=await Promise.all([
       sbFetch("GET","agent_profiles?select=agent_name,display_name,relationship_status,lp_outreach_status,nurture_reason,next_rm_followup&limit=5000")
-        .catch(function(){return sbFetch("GET","agent_profiles?select=agent_name,display_name,relationship_status&limit=5000").catch(function(){return sbFetch("GET","agent_profiles?select=agent_name,display_name&limit=5000").catch(function(){return[];});});}),
-      sbFetch("GET","agent_assignments?select=agent_name,lp&limit=5000").catch(function(){return[];})
+        .catch(function(){return sbFetch("GET","agent_profiles?select=agent_name,display_name,relationship_status&limit=5000");}),
+      sbFetch("GET","agent_assignments?select=agent_name,lp&limit=5000")
     ]);
-    var rows=results[0]||[],assignments=results[1]||[];
+    if(!results.every(Array.isArray))throw Error("Could not verify removed contacts");
+    var rows=results[0],assignments=results[1];
     ctInactiveRosterNames=new Set();ctNurtureRosterNames=new Set();ctNurtureRosterMeta={};
+    var activeKeys=new Set(rows.filter(function(r){return r.relationship_status!=="inactive"&&String(r.display_name||"").toLowerCase()!=="__hidden__";}).map(function(r){return assignmentKey(r.agent_name);}));
     rows.forEach(function(r){
-      var k=(r.agent_name||"").trim().toLowerCase();
+      var k=assignmentKey(r.agent_name);
       var shown=String(r.display_name||"").trim().toLowerCase();
       // Legacy cleanup versions sometimes used __Hidden__ as a display-name sentinel.
       // Treat those rows as excluded everywhere until the one-click cleanup below retires them permanently.
-      if((r.relationship_status==="inactive"||shown==="__hidden__"||k==="__hidden__")&&r.agent_name)ctInactiveRosterNames.add(k);
+      if((r.relationship_status==="inactive"||shown==="__hidden__"||k==="__hidden__")&&r.agent_name&&!activeKeys.has(k))ctInactiveRosterNames.add(k);
       if(r.lp_outreach_status==="nurture"&&r.relationship_status!=="inactive"&&shown!=="__hidden__"&&r.agent_name){ctNurtureRosterNames.add(k);ctNurtureRosterMeta[k]={reason:r.nurture_reason||"",next:r.next_rm_followup||""};}
     });
     assignments.forEach(function(r){
-      if(r.lp==="__REMOVED__"&&r.agent_name)ctInactiveRosterNames.add((r.agent_name||"").trim().toLowerCase());
+      if(r.lp==="__REMOVED__"&&r.agent_name)ctInactiveRosterNames.add(assignmentKey(r.agent_name));
     });
     ctDisplayNames={};
     rows.forEach(function(r){if(r.agent_name&&r.display_name)ctDisplayNames[(r.agent_name||"").trim().toLowerCase()]=r.display_name.trim();});
-  }catch(e){ctInactiveRosterNames=new Set();ctNurtureRosterNames=new Set();ctNurtureRosterMeta={};}
+  }catch(e){if(strict)throw e;console.warn("Removed contacts refresh failed; retaining last verified exclusions",e);}
 }
 var userTyping=false;
 var referralLeadsCache=null;
@@ -5443,6 +5445,7 @@ async function removeAgent(btn){
   // ambiguous, abort cleanly rather than half-removing the agent locally.
   var canonicalName=name;
   try{canonicalName=(await resolveCanonicalProfileName(name))||name;}catch(e){alert(e.message);return;}
+  try{await sbFetch("POST","agent_assignments?on_conflict=agent_name",[{agent_name:canonicalName,lp:"__REMOVED__",priority:false,added:false,level:"C"}]);}catch(e){alert("Removal could not be saved. Refresh and retry.");await loadInactiveRosterNames();return;}
   agents=agents.filter(function(a){return a[0]!==name;});
   try{
     var s=localStorage.getItem(STORAGE_KEY);
@@ -5451,7 +5454,7 @@ async function removeAgent(btn){
     if(d.rm.indexOf(name)<0)d.rm.push(name);
     localStorage.setItem(STORAGE_KEY,JSON.stringify(d));
   }catch(e){}
-  await sbFetch("POST","agent_assignments?on_conflict=agent_name",[{agent_name:canonicalName,lp:"__REMOVED__",priority:false,added:false,level:"C"}]).catch(function(e){console.warn("Could not persist removal marker:",e.message);});
+  
   // Removal changes ONLY roster status. DNC and retained/Active Partner remain untouched.
   await sbFetch("PATCH","agent_profiles?agent_name=eq."+encodeURIComponent(canonicalName),{relationship_status:"inactive"}).catch(function(e){console.warn("Could not propagate removal to shared agent_profiles:",e.message);});
   await clearAgentFromRmWorkflows(canonicalName).catch(function(e){console.warn("Could not clear RM workflow rows:",e.message);});
@@ -5594,17 +5597,17 @@ async function handleUpload(input){
       // Refresh the shared removed/inactive roster BEFORE processing Power BI. Otherwise a row
       // that still exists in the export can overwrite __REMOVED__ in agent_assignments and make
       // the agent reappear after refresh. Removed means removed until explicitly reactivated.
-      await loadInactiveRosterNames();
+      await loadInactiveRosterNames(true);
       // Build a name->row map for co-marketing lookup
       var pbMap={};
       rows.forEach(function(row){
         var n=(row["Agent"]||"").toString().trim().toUpperCase();
-        if(n&&n!=="AGENT"&&n!=="NAN"&&!ctInactiveRosterNames.has(n.toLowerCase()))pbMap[n]=row;
+        if(n&&n!=="AGENT"&&n!=="NAN"&&!ctInactiveRosterNames.has(assignmentKey(n)))pbMap[n]=row;
       });
       rows.forEach(function(row){
         var n=(row["Agent"]||"").toString().trim().toUpperCase();
         var lv=(row["Level"]||"").toString().trim();
-        if(!n||n==="AGENT"||n==="NAN"||ctInactiveRosterNames.has(n.toLowerCase()))return;
+        if(!n||n==="AGENT"||n==="NAN"||ctInactiveRosterNames.has(assignmentKey(n)))return;
         // Power BI hands back a raw Excel serial number for these date columns even with
         // cellDates:true (no explicit date format on the cell) — new Date(rawNumber) misreads
         // that as milliseconds-since-epoch and silently produces 1970-01-01 for every row.
@@ -10024,11 +10027,13 @@ async function lpSyncAgentProfilesFromUpload(rows){
   // to distinguish the CURRENT Power BI population from old/manual profiles that remain in history.
   var powerBiImportStamp=new Date().toISOString();
 
-  var existing=await sbFetch("GET","agent_profiles?select=agent_name,tier,retained,email,phone,address,birthday,relationship_status&limit=5000").catch(function(){return sbFetch("GET","agent_profiles?select=agent_name,tier,retained,relationship_status&limit=5000").catch(function(){return sbFetch("GET","agent_profiles?select=agent_name,tier,retained&limit=5000").catch(function(){return[];});});});
+  await loadInactiveRosterNames(true);
+  var existing=await sbFetch("GET","agent_profiles?select=agent_name,tier,retained,email,phone,address,birthday,relationship_status&limit=5000");
+  if(!Array.isArray(existing))throw Error("Could not verify shared contact profiles");
   var existingByKey={},existingTierByKey={},existingActiveByKey={},existingContactByKey={},existingRelationshipStatusByKey={};
   (existing||[]).forEach(function(e){
     var k=powerBiAgentKey(e.agent_name);
-    if(k&&!existingByKey[k]){existingByKey[k]=e.agent_name;existingTierByKey[k]=e.tier||null;existingActiveByKey[k]=!!e.retained;existingRelationshipStatusByKey[k]=e.relationship_status||"active";existingContactByKey[k]={email:e.email,phone:e.phone,address:e.address,birthday:e.birthday};} // first match wins if pre-existing casing duplicates exist — same known limitation flagged in the audit, not solved here
+    if(k&&(!existingByKey[k]||(existingRelationshipStatusByKey[k]==="inactive"&&e.relationship_status!=="inactive"))){existingByKey[k]=e.agent_name;existingTierByKey[k]=e.tier||null;existingActiveByKey[k]=!!e.retained;existingRelationshipStatusByKey[k]=e.relationship_status||"active";existingContactByKey[k]={email:e.email,phone:e.phone,address:e.address,birthday:e.birthday};} // first match wins if pre-existing casing duplicates exist — same known limitation flagged in the audit, not solved here
   });
 
   var tierChanges=[],activeChanges={becameActive:0,becameInactive:0};
@@ -10053,7 +10058,7 @@ async function lpSyncAgentProfilesFromUpload(rows){
     var key=powerBiAgentKey(rawName);
     // Never recreate a known removed alias. Existing inactive profiles retain
     // their identity/history and receive only source production data.
-    if(ctExcludedFromActiveAgentRoster(rawName)&&!existingByKey[key]){excludedWithoutProfile.push(rawName);return;}
+    if((ctExcludedFromActiveAgentRoster(rawName)||ctInactiveRosterNames.has(key))&&!existingByKey[key]){excludedWithoutProfile.push(rawName);return;}
     var canonicalName=existingByKey[key]||normalizedName; // preserve the real stored name/casing when this person is already known
     // A Power BI export is production data, not roster authority. Removed/inactive relationships
     // still get their latest production snapshot stamped for reconciliation, but this function NEVER
