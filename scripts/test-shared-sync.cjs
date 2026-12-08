@@ -23,7 +23,7 @@ vm.createContext(context);vm.runInContext(js,context);
  calls=[];context.userTyping=true;await context.refreshLpSharedData('call_logs');assert.equal(timers.size,0);context.userTyping=false;await context.refreshLpSharedData('queued');fn=[...timers.values()].pop();timers.clear();await fn();assert(calls.includes('calls'),'Editing defers rather than discards events');
  context.window.__ctPowerBiImporting=true;await context.refreshLpSharedData('agent_profiles');assert.equal(timers.size,0);
  const extract=directory.slice(directory.indexOf('function displayName('),directory.indexOf('async function load()'));
- const {mergeDirectory:merge,displayName,displayEmail,displayPhone,phoneParts,comparePartners}=vm.runInNewContext(extract+';({mergeDirectory,displayName,displayEmail,displayPhone,phoneParts,comparePartners})');
+ const {mergeDirectory:merge,displayName,displayEmail,displayPhone,phoneParts,comparePartners,matchesLevel,levelLabel}=vm.runInNewContext(extract+';({mergeDirectory,displayName,displayEmail,displayPhone,phoneParts,comparePartners,matchesLevel,levelLabel})');
  assert.equal(displayName('REED, ALEXIS'),'Alexis Reed');
  assert.equal(displayName('bob MCCARTHY'),'Bob McCarthy');
  assert.equal(displayName('Mary McDonald'),'Mary McDonald');
@@ -58,6 +58,23 @@ vm.createContext(context);vm.runInContext(js,context);
  assert.deepEqual(Array.from(merged,x=>x.name).sort(),['New Agent','No Assignment','Prior Unassigned']);
  assert(merged.every(x=>x.lp==='Unassigned'&&!x.archived));
  assert.equal(merged.find(x=>x.name==='No Assignment')._assignmentAmbiguous,false);
+ // Channel is an overlay on A, calculated from verified closings, not a stored grade.
+ const channelRows=merge([{name:'Chris Reed',lp:'Said',level:'A'},{name:'Megan Lynch',lp:'Gavin',level:'A'},{name:'Nine Closes',lp:'Gavin',level:'A'},{name:'B Agent',lp:'Gavin',level:'B'}],
+ [{agent_name:'Chris Reed',lp:'Said',level:'A'},{agent_name:'Megan Lynch',lp:'Gavin',level:'A'},{agent_name:'Nine Closes',lp:'Gavin',level:'A'},{agent_name:'B Agent',lp:'Gavin',level:'B'}],
+ [{agent_name:'Chris Reed',closes_past_year:10},{agent_name:'Megan Lynch',closes_past_year:13},{agent_name:'Nine Closes',closes_past_year:9},{agent_name:'B Agent',closes_past_year:2}]);
+ assert.deepEqual(Array.from(channelRows.filter(r=>matchesLevel(r,'Channel')),r=>r.name),['Chris Reed','Megan Lynch']);
+ assert.equal(channelRows.filter(r=>matchesLevel(r,'A')).length,3);
+ assert.equal(channelRows.filter(r=>matchesLevel(r,'B')).length,1);
+ assert.equal(channelRows.filter(r=>matchesLevel(r,'C')).length,0);
+ assert.equal(channelRows.filter(r=>matchesLevel(r,'Builder')).length,0);
+ const builders=merge([{name:'Builder Rep',lp:'Gavin',level:'Builder'}],[{agent_name:'Builder Rep',lp:'Gavin',level:'C'}],[{agent_name:'Builder Rep',closes_past_year:0}]);
+ assert.equal(builders.filter(r=>matchesLevel(r,'Builder')).length,1);
+ assert.equal(builders.filter(r=>matchesLevel(r,'C')).length,1);
+ assert.equal(levelLabel(builders[0]),'C · Builder');
+ assert.equal(channelRows.filter(r=>matchesLevel(r,'Channel')&&r.lp==='Gavin').length,1);
+ assert.equal(levelLabel(channelRows[0]),'A · Channel');
+ assert.equal(channelRows.slice().sort((a,b)=>comparePartners(a,b,'level-asc'))[0].name,'Chris Reed');
+ assert(directory.includes('powerbi_level,closes_past_year&order')&&directory.includes('&&matchesLevel(r,level)&&'));
 const payload=html.match(/var agentRows=up\.map\(function\(u\)\{return\{([^}]+)\}/)[1];assert(!/\blp:|\brm:|\bpriority:|\badded:/.test(payload),'Power BI production import cannot include ownership');
  assert(html.includes('lpSyncAgentProfilesFromUpload(validPbRows)')&&html.includes('(ctExcludedFromActiveAgentRoster(rawName)||ctInactiveRosterNames.has(key))&&!existingByKey[key]'),'Existing removed profiles receive source-only stamps; missing removed aliases are not created');
  assert(html.includes('excludedProfiles=')&&html.includes('duplicateRows='),'Receipts retain exclusions and duplicate counts');
