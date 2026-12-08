@@ -158,7 +158,7 @@ function fakeApi(state){
 {const fs=require('node:fs'),html=fs.readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
  assert.ok(html.indexOf('core/powerbi-reactivation.js')>0&&html.indexOf('core/powerbi-reactivation.js')<html.indexOf('core/reactivation-hook.js'),'module loads before the upload hook');
  const i=html.indexOf('window.lpReconcileReactivation()');assert.ok(i>html.indexOf('lpWriteHealthSnapshots();'),'reconciliation runs after the verified upload sync');
- assert.equal(R.matchAgent('Heather Minier',R.buildReportIndex(['Heather Henry-Minor'])).status,'uncertain','spelling variants are confirmed, not moved');
+ assert.equal(R.matchAgent('Kevin Speart',R.buildReportIndex(['Kevin Speert'])).status,'uncertain','spelling variants are confirmed, not moved');
  console.log('upload hook tests passed');}
 // Duplicates confirmed by Nyny (Dec 8): one record per person survives.
 {const d=R.findDuplicates([{agent_name:'Heather Minier',lp:'Osgood'},{agent_name:'HEATHER HENRY-MINOR',lp:'Jordan'},{agent_name:'SLAVI JORDANOV',lp:'Said'},{agent_name:'SLAVISHA JORDANOV',lp:'Said'},{agent_name:'Sasha Antonova',lp:'Said'},{agent_name:'Alexandra Antonova',lp:'Jordan'}],[]);
