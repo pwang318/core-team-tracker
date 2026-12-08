@@ -46,7 +46,19 @@ vm.createContext(context);vm.runInContext(js,context);
  out=merge(d,[{...a[0],lp:'__REMOVED__'}],p)[0];assert.equal(out.archived,true);
  out=merge(d,a,[{...p[0],relationship_status:'inactive'}])[0];assert.equal(out.archived,true);
  out=merge(d,[a[0],a[0]],p)[0];assert.equal(out._conflict,true);assert.equal(out.lp,'Unassigned');
- const payload=html.match(/var agentRows=up\.map\(function\(u\)\{return\{([^}]+)\}/)[1];assert(!/\blp:|\brm:|\bpriority:|\badded:/.test(payload),'Power BI production import cannot include ownership');
+  // New report agents must appear even before directory membership is created.
+ const current='2026-12-08T15:36:00Z',prior='2026-12-04T15:36:00Z';
+ const fresh=[{agent_name:'New Agent',powerbi_level:'C',powerbi_last_seen_at:current,relationship_status:'active'},
+ {agent_name:'Prior Unassigned',powerbi_level:'C',powerbi_last_seen_at:prior,relationship_status:'active'},
+ {agent_name:'Deleted Agent',powerbi_level:'C',powerbi_last_seen_at:current,relationship_status:'inactive'},
+ {agent_name:'Removed Marker',powerbi_level:'C',powerbi_last_seen_at:current,relationship_status:'active'},
+ {agent_name:'Old Assigned',powerbi_level:'C',powerbi_last_seen_at:prior,relationship_status:'active'},
+ {agent_name:'No Assignment',powerbi_level:'B',powerbi_last_seen_at:current,relationship_status:'active'}];
+ const merged=merge([], [{agent_name:'New Agent',lp:null},{agent_name:'Prior Unassigned',lp:'Unassigned'},{agent_name:'Removed Marker',lp:'__REMOVED__'},{agent_name:'Old Assigned',lp:'Said'}],fresh);
+ assert.deepEqual(Array.from(merged,x=>x.name).sort(),['New Agent','No Assignment','Prior Unassigned']);
+ assert(merged.every(x=>x.lp==='Unassigned'&&!x.archived));
+ assert.equal(merged.find(x=>x.name==='No Assignment')._assignmentAmbiguous,false);
+const payload=html.match(/var agentRows=up\.map\(function\(u\)\{return\{([^}]+)\}/)[1];assert(!/\blp:|\brm:|\bpriority:|\badded:/.test(payload),'Power BI production import cannot include ownership');
  assert(html.includes('lpSyncAgentProfilesFromUpload(validPbRows)')&&html.includes('(ctExcludedFromActiveAgentRoster(rawName)||ctInactiveRosterNames.has(key))&&!existingByKey[key]'),'Existing removed profiles receive source-only stamps; missing removed aliases are not created');
  assert(html.includes('excludedProfiles=')&&html.includes('duplicateRows='),'Receipts retain exclusions and duplicate counts');
  console.log('Shared sync PASS: event coalescing, edit/import deferral, authoritative directory, archive, ambiguous identity, owner-safe import and explicit receipt metadata.');

@@ -162,9 +162,27 @@ function comparePartners(a,b,sort){
 }
 function identity(n){return rawDisplayName(n).toLowerCase().replace(/\s+/g," ")}
 function indexed(rows){const map=new Map();for(const row of rows){const key=identity(row.agent_name);if(map.has(key))map.set(key,null);else map.set(key,row)}return map}
-function mergeDirectory(directory,assignments,profiles){const a=indexed(assignments),p=indexed(profiles);return directory.map(d=>{const assignment=a.get(identity(d.name)),profile=p.get(identity(d.name));const issue=!assignment?"Assignment missing or ambiguous":assignment.lp==="Unassigned"&&d.lp&&d.lp!=="Unassigned"?"LP assignment differs between directory and shared record":!profile?"Contact profile missing or ambiguous":d.email&&profile.email&&d.email.trim().toLowerCase()!==profile.email.trim().toLowerCase()?"Email differs between the shared profile and directory":"";return {...d,_directory:d,_assignment:assignment,_profile:profile,_conflict:!!issue,_issue:issue,lp:assignment?.lp==="__REMOVED__"?d.lp:assignment?.lp||"Unassigned",rm:assignment?.rm||"",level:["A","B","C","Builder","Channel"].includes(assignment?.level)?assignment.level:d.level,phone:profile?.phone||d.phone||"",email:profile?.email||d.email||"",archived:d.archived||assignment?.lp==="__REMOVED__"||profile?.relationship_status==="inactive"||profile?.display_name==="__HIDDEN__"}})}
+function normalizedLP(value){const v=String(value||"").trim();return ["Gavin","Jordan","Karen","Osgood","Said"].find(x=>x.toLowerCase()===v.toLowerCase())||"Unassigned"}
+function removedProfile(profile){return profile?.relationship_status==="inactive"||["__HIDDEN__","__ROSTER_DELETE_V42__"].includes(profile?.display_name)}
+function mergeDirectory(directory,assignments,profiles){
+ const a=indexed(assignments),p=indexed(profiles),seen=new Set(directory.map(d=>identity(d.name)));
+ const latest=Math.max(0,...profiles.map(x=>Date.parse(x.powerbi_last_seen_at||"")||0));
+ const roster=directory.slice();
+ // The saved directory is a curated roster, not the entire source of truth.
+ // Include new current Power BI relationships and outstanding previously verified unassigned relationships.
+ for(const profile of profiles){
+  const key=identity(profile.agent_name),assignment=a.get(key),stamp=Date.parse(profile.powerbi_last_seen_at||"");
+  if(!key||seen.has(key)||p.get(key)!==profile||removedProfile(profile)||assignment?.lp==="__REMOVED__")continue;
+  if(!["A","B","C","Channel"].includes(profile.powerbi_level)||!Number.isFinite(stamp)||!(Math.abs(stamp-latest)<1000||normalizedLP(assignment?.lp)==="Unassigned"))continue;
+  seen.add(key);roster.push({name:profile.agent_name,lp:normalizedLP(assignment?.lp),rm:assignment?.rm||"",level:profile.powerbi_level,phone:profile.phone||"",email:profile.email||"",archived:false,_derived:true});
+ }
+ return roster.map(d=>{const assignment=a.get(identity(d.name)),profile=p.get(identity(d.name)),lp=normalizedLP(assignment?.lp);
+ const issue=!assignment?"Assignment missing or ambiguous":lp==="Unassigned"&&String(assignment.lp||"").trim()&&!["unassigned","__removed__"].includes(String(assignment.lp).trim().toLowerCase())?"Unrecognized LP in shared record":lp==="Unassigned"&&d.lp&&normalizedLP(d.lp)!=="Unassigned"?"LP assignment differs between directory and shared record":!profile?"Contact profile missing or ambiguous":d.email&&profile.email&&d.email.trim().toLowerCase()!==profile.email.trim().toLowerCase()?"Email differs between the shared profile and directory":"";
+ return {...d,_directory:d,_assignment:assignment,_assignmentAmbiguous:a.has(identity(d.name))&&!assignment,_profile:profile,_conflict:!!issue,_issue:issue,lp,rm:assignment?.rm||"",level:["A","B","C","Builder","Channel"].includes(assignment?.level)?assignment.level:profile?.powerbi_level||d.level,phone:profile?.phone||d.phone||"",email:profile?.email||d.email||"",archived:!!(d.archived||assignment?.lp==="__REMOVED__"||removedProfile(profile))};
+ });
+}
 async function load(){if(loading)return loading;loading=(async()=>{try{
- const [directory,assignments,profiles]=await Promise.all([api("partner_directory?select=*&order=name.asc&limit=1000"),api("agent_assignments?select=agent_name,lp,rm,level,updated_at&order=agent_name.asc&limit=1000"),api("agent_profiles?select=agent_name,phone,email,updated_at,relationship_status,display_name&order=agent_name.asc&limit=1000")]);
+ const [directory,assignments,profiles]=await Promise.all([api("partner_directory?select=*&order=name.asc&limit=1000"),api("agent_assignments?select=agent_name,lp,rm,level,updated_at&order=agent_name.asc&limit=1000"),api("agent_profiles?select=agent_name,phone,email,updated_at,relationship_status,display_name,powerbi_last_seen_at,powerbi_level&order=agent_name.asc&limit=1000")]);
  if(![directory,assignments,profiles].every(Array.isArray))throw Error("Incomplete shared response");
  const nextRows=mergeDirectory(directory,assignments,profiles),changed=!lastSync||JSON.stringify(nextRows)!==JSON.stringify(rows);rows=nextRows;lastSync=new Date();
  $("status").dataset.state="ok";$("status").hidden=true;$("status").textContent="";if(changed)render();else updateReviewButton()
@@ -281,20 +299,25 @@ function render(){
  }));
  if(!filtered.length)$("cards").append(el("p","No matching partners. Try clearing the filters.","empty"))
 }
-function openEdit(r){selected=r;form.reset();for(const k of ["name","lp","rm","level","phone","email"])form.elements[k].value=r?(k==="name"?displayName(r[k]):k==="phone"?displayPhone(r[k]):k==="email"?displayEmail(r[k]):r[k]):({lp:lp||"Gavin",level:"C",rm:""}[k]||"");$("editheading").textContent=r?"Edit partner":"Add partner";$("archive").hidden=!r;$("archive").textContent=r&&r.archived?"Restore":"Archive";$("editstatus").textContent=r?._issue||"";$("editor").showModal()}async function save(body){if(busy)return;busy=true;Array.from(form.querySelectorAll("button")).forEach(b=>b.disabled=true);
+function openEdit(r){selected=r;form.reset();for(const k of ["name","lp","rm","level","phone","email"])form.elements[k].value=r?(k==="name"?displayName(r[k]):k==="phone"?displayPhone(r[k]):k==="email"?displayEmail(r[k]):r[k]):({lp:lp||"Unassigned",level:"C",rm:""}[k]||"");$("editheading").textContent=r?"Edit partner":"Add partner";$("archive").hidden=!r;$("archive").textContent=r&&r.archived?"Restore":"Archive";$("editstatus").textContent=r?._issue||"";$("editor").showModal()}async function save(body){if(busy)return;busy=true;Array.from(form.querySelectorAll("button")).forEach(b=>b.disabled=true);
  try{
   if(!selected){const data=await api("partner_directory","POST",body);if(!Array.isArray(data)||data.length!==1)throw Error("New directory membership could not be verified.");}
   else{
    const a=selected._assignment,p=selected._profile;
-   if(!a||!p)throw Error("This partner has no unique shared record. Resolve identity before editing.");
+   if(selected._assignmentAmbiguous||!p)throw Error("This partner has no unique shared record. Resolve identity before editing.");
    if(body.name&&identity(body.name)!==identity(selected.name))throw Error("Renaming requires a verified identity merge to preserve history.");
-   const asn={},contact={};for(const k of ["lp","rm","level"])if(k in body&&body[k]!==selected[k])asn[k]=body[k];
+   const asn={},contact={};if(!a)Object.assign(asn,{lp:body.lp||selected.lp,rm:body.rm||selected.rm||null,level:body.level||selected.level||"C"});for(const k of ["lp","rm","level"])if(k in body&&body[k]!==selected[k])asn[k]=body[k];
    for(const k of ["phone","email"])if(k in body&&body[k]!==selected[k])contact[k]=body[k];
    if("archived" in body){if(selected._directory.archived&&!body.archived)throw Error("Archived directory membership requires directory management access.");asn.lp=body.archived?"__REMOVED__":selected._directory.lp;contact.relationship_status=body.archived?"inactive":"active";}
+   if(selected._derived&&!body.archived){
+    const membership={name:selected.name,lp:selected.lp,rm:selected.rm||"",level:selected.level||"C",phone:selected.phone||"",email:selected.email||"",archived:false};
+    const existing=await api("partner_directory?name=eq."+encodeURIComponent(selected.name)+"&limit=1");
+    if(!existing.length){const saved=await api("partner_directory","POST",membership);if(!Array.isArray(saved)||saved.length!==1)throw Error("Directory membership could not be verified.");}
+   }
    if(Object.keys(asn).length){
     asn.updated_at=new Date().toISOString();
-    const path="agent_assignments?agent_name=eq."+encodeURIComponent(a.agent_name)+"&updated_at="+(a.updated_at?"eq."+encodeURIComponent(a.updated_at):"is.null");
-    const saved=await api(path,"PATCH",asn);if(!Array.isArray(saved)||saved.length!==1)throw Error("Assignment changed elsewhere. Close and reload before retrying.");
+    const path=a?"agent_assignments?agent_name=eq."+encodeURIComponent(a.agent_name)+"&updated_at="+(a.updated_at?"eq."+encodeURIComponent(a.updated_at):"is.null"):"agent_assignments";
+    const saved=await api(path,a?"PATCH":"POST",a?asn:{agent_name:p.agent_name,...asn});if(!Array.isArray(saved)||saved.length!==1)throw Error("Assignment changed elsewhere. Close and reload before retrying.");
    }
    if(Object.keys(contact).length){
     const path="agent_profiles?agent_name=eq."+encodeURIComponent(p.agent_name)+"&updated_at="+(p.updated_at?"eq."+encodeURIComponent(p.updated_at):"is.null");
