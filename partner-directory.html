@@ -286,13 +286,30 @@ function openPartnerHistory(r){
  const dialog=$("partnerhistorydialog"),host=$("partnerhistorybody");
  $("historypartner-title").textContent=displayName(r.name);$("historypartner-meta").textContent=[r.level?"Level "+levelLabel(r):null,r.lp?"LP: "+r.lp:null,r.rm?"RM: "+r.rm:null].filter(Boolean).join(" · ");
  host.replaceChildren();if(!dialog.open)dialog.showModal();
- const p=r._profile;
- const productionSummary=el("div","","history-count");
- if(p?.powerbi_last_seen_at){
-  const closeLabel=String(p.latest_close_date||"").slice(0,10)>new Date().toISOString().slice(0,10)?"Reported close date":"Last close";
-  productionSummary.textContent=["Power BI "+friendlyDate(p.powerbi_last_seen_at),String(p.total_leads_past_year??"—")+" leads / 12 mo",String(p.closes_past_year??"—")+" closings / 12 mo","Last lead: "+(p.latest_lead_date?friendlyDate(p.latest_lead_date):"—"),closeLabel+": "+(p.latest_close_date?friendlyDate(p.latest_close_date):"—")].join(" · ");
- }else productionSummary.textContent="No Power BI production record for this partner.";
- host.append(productionSummary);
+ const productionSummary=el("div","","history-count");host.append(productionSummary);
+ const productionFields="agent_name,powerbi_last_seen_at,total_leads_past_year,closes_past_year,latest_lead_date,latest_close_date";
+ function paintProduction(p,verified=false){
+  if(p?.powerbi_last_seen_at&&Object.prototype.hasOwnProperty.call(p,"total_leads_past_year")){
+   const closeLabel=String(p.latest_close_date||"").slice(0,10)>new Date().toISOString().slice(0,10)?"Reported close date":"Last close";
+   productionSummary.textContent=["Power BI "+friendlyDate(p.powerbi_last_seen_at),String(p.total_leads_past_year??"—")+" leads / 12 mo",String(p.closes_past_year??"—")+" closings / 12 mo","Last lead: "+(p.latest_lead_date?friendlyDate(p.latest_lead_date):"—"),closeLabel+": "+(p.latest_close_date?friendlyDate(p.latest_close_date):"—")].join(" · ");
+  }else productionSummary.textContent=verified?"No Power BI production record for this partner.":"Production data unavailable · reconnecting";
+ }
+ paintProduction(r._profile);
+ let productionChecked=0,productionBusy=false;
+ async function refreshProduction(){
+  if(productionBusy||Date.now()-productionChecked<90000)return;
+  productionBusy=true;productionChecked=Date.now();
+  try{
+   const name=r._profile?.agent_name||r._assignment?.agent_name||r.name;
+   const result=await api("agent_profiles?select="+productionFields+"&agent_name=eq."+encodeURIComponent(name)+"&limit=2");
+   if(productionSummary.isConnected&&dialog.open&&Array.isArray(result)){
+    if(result.length===1)paintProduction(result[0],true);
+    else if(!result.length&&r._profile?.powerbi_last_seen_at==null)productionSummary.textContent="No matched Power BI production record.";
+   }
+  }catch(e){/* Keep last available data visible. */}
+  finally{productionBusy=false}
+ }
+ void refreshProduction();
  const controls=el("div","","history-tools"),search=el("input"),role=el("select"),refresh=btn("Refresh",reload);
  search.type="search";search.placeholder="Search history";search.setAttribute("aria-label","Search relationship notes");role.setAttribute("aria-label","Filter relationship history by role");
  for(const value of ["All","Director","RM","LP"]){const option=el("option",value==="All"?"All roles":value);option.value=value;role.append(option)}
@@ -311,7 +328,7 @@ function openPartnerHistory(r){
   if(remaining.length>limit){const more=btn("Show more",()=>{limit+=30;paint()});more.className="manage";results.append(more)}
  }
  async function reload(quiet=false){
-  if(busy)return;busy=true;const token=++historyGeneration;
+  if(busy)return;busy=true;const token=++historyGeneration;void refreshProduction();
   if(!quiet){refresh.disabled=true;status.textContent="Loading relationship history…"}
   try{const response=await api("rpc/relationship_history","POST",{search_name:r._profile?.agent_name||r._assignment?.agent_name||r.name});
    if(token!==historyGeneration||!dialog.open||!controls.isConnected)return;
