@@ -57,7 +57,7 @@ vm.createContext(context);vm.runInContext(js,context);
  let reads=0,built=0,release;const gate=new Promise(r=>release=r);
  const body={innerHTML:'existing dashboard'},btn={disabled:false,textContent:'Refresh',innerHTML:'Refresh'};
  const ctx={document:{getElementById:id=>id==='d-snapshot-body'?body:id==='snapshot-live-refresh'?btn:{classList:{contains:()=>true}}},window:{},lpSnapshotHydratedAt:1,lpSnapshotHydrationSeq:0,lpSnapshotHydrationPromise:null,lpSnapshotSafe:async()=>{reads++;await gate;return {ok:true}},currentUser:'Snapshot',buildSnapshot:()=>built++,setSyncStatus:()=>{},lpHandleSyncError:()=>{},console};
- for(const fn of ['loadInactiveRosterNames','loadAgentAssignments','loadCallLogs','loadAgentFirstCalls','loadRmActivity','loadReceivedLeads','loadVelocifyLeads','loadRmFollowups','loadAmandaSnapshot','lpLoadSnapshotScorecardsFresh','loadLeadPipeline'])ctx[fn]=()=>{};
+ for(const fn of ['loadInactiveRosterNames','loadAgentAssignments','loadCallLogs','loadAgentFirstCalls','loadRmActivity','loadReceivedLeads','loadVelocifyLeads','loadRmFollowups','loadAmandaSnapshot','lpLoadSnapshotScorecardsFresh','loadFaceTime','loadLeadPipeline'])ctx[fn]=()=>{};
  const run=vm.runInNewContext(source+';lpLoadSnapshotFresh',ctx),a=run({quiet:true}),b=run({force:true});
  assert.equal(body.innerHTML,'existing dashboard');assert.equal(reads,3);release();await Promise.all([a,b]);assert.equal(built,1);
  console.log('PASS LP silent, coalesced snapshot refresh');

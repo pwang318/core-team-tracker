@@ -2717,7 +2717,7 @@ function loadCallLogs(){
     if(res[1])res[1].forEach(function(r){lastWeekLogs[r.agent_name]=r;});
     if(res[2])res[2].forEach(function(r){if(r.agent_name)lpOpenRmFlags[assignmentKey(r.agent_name)]=r;});
     setSyncStatus("live");
-    if(!_sharedRunning)lpScheduleBackgroundRefresh();
+    lpScheduleBackgroundRefresh(_sharedRunning);
     return res;
   }).catch(function(err){
     console.error("LP call-log load failed:",err);
@@ -2784,14 +2784,14 @@ var lpLastBackgroundRefresh=0,lpBackgroundRefreshTimer=null;
 function lpStaggerTasks(tasks,gap){
   (tasks||[]).forEach(function(task,i){setTimeout(function(){try{var p=task();if(p&&p.catch)p.catch(function(e){console.warn("LP background load skipped:",e);});}catch(e){console.warn("LP background load skipped:",e);}},i*(gap||180));});
 }
-function lpScheduleBackgroundRefresh(){
+function lpScheduleBackgroundRefresh(shared){
   if(window._lpBootInProgress)return;
   var now=Date.now();
   if(now-lpLastBackgroundRefresh<60000)return;
   lpLastBackgroundRefresh=now;
   clearTimeout(lpBackgroundRefreshTimer);
   lpBackgroundRefreshTimer=setTimeout(function(){
-    lpStaggerTasks([loadPrevNotes,loadRmActivity,loadVelocifyLeads,loadCoMarketing,loadAgentMilestones,loadChurnRisk,loadLpEffectiveness,loadReceivedLeads,loadRmFollowups],180);
+    lpStaggerTasks(shared?[loadPrevNotes,loadVelocifyLeads,loadCoMarketing,loadAgentMilestones,loadChurnRisk,loadLpEffectiveness,loadReceivedLeads]:[loadPrevNotes,loadRmActivity,loadVelocifyLeads,loadCoMarketing,loadAgentMilestones,loadChurnRisk,loadLpEffectiveness,loadReceivedLeads,loadRmFollowups],180);
   },300);
 }
 function lpTestConnection(){
@@ -4885,7 +4885,8 @@ async function lpLoadSnapshotFresh(opts){
       lpSnapshotSafe("Velocify summary",loadVelocifyLeads),
       lpSnapshotSafe("RM follow-ups",loadRmFollowups),
       lpSnapshotSafe("Amanda activity",loadAmandaSnapshot),
-      lpSnapshotSafe("scorecards",lpLoadSnapshotScorecardsFresh)
+      lpSnapshotSafe("scorecards",lpLoadSnapshotScorecardsFresh),
+      lpSnapshotSafe("face time",loadFaceTime)
     ]);
     if(seq!==lpSnapshotHydrationSeq)return false;
 
