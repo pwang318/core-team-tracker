@@ -130,7 +130,7 @@
     groups.forEach(function(rows,k){
       if(rows.length<2)return;
       function rank(a){var p=prof.get(String(a.agent_name||"").trim().toLowerCase());var active=p&&p.relationship_status!=="inactive"&&p.display_name!=="__HIDDEN__"&&p.display_name!=="__ROSTER_DELETE_V42__";
-        return (active?100:p?40:0)+(LPS.indexOf(a.lp)>=0?10:0)+Math.min(9,nameKey(a.agent_name).length/4);}
+        return (active?100:p?0:20)+(LPS.indexOf(a.lp)>=0?10:0)+Math.min(9,nameKey(a.agent_name).length/4);}
       var sorted=rows.slice().sort(function(x,y){return rank(y)-rank(x)||String(y.agent_name).length-String(x.agent_name).length;});
       out.push({key:k,keep:sorted[0],retire:sorted.slice(1)});
     });
