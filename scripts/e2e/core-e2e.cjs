@@ -467,6 +467,7 @@ const taskId = async (loan, type) => (await db('select id from core_tasks where 
     });
   }
 
+  if(!ONLY||ONLY==='directory') await step('Partner Directory formatting, sorting, filtered CSV, history and mobile layout',async()=>require('./directory-e2e.cjs')(browser));
   await browser.close(); site.close();
   fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 1));
   console.log('\n' + results.filter(r => r[0] === 'PASS').length + ' passed, ' + failures + ' failed');
