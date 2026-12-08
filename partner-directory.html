@@ -213,7 +213,7 @@ async function load(){
  clearTimeout(retryTimer);retryTimer=null;lastAttempt=Date.now();
  if(!lastSync){$("status").hidden=false;$("status").dataset.state="";$("status").textContent="Connecting to shared directory…";$("cards").replaceChildren(el("p","Loading partner records…","empty"))}
  loading=(async()=>{try{
- const [directory,assignments,profiles]=await Promise.all([api("partner_directory?select=*&order=name.asc&limit=1000"),api("agent_assignments?select=agent_name,lp,rm,level,updated_at&order=agent_name.asc&limit=1000"),api("agent_profiles?select=agent_name,phone,email,updated_at,relationship_status,display_name,powerbi_last_seen_at,powerbi_level,closes_past_year,brokerage&order=agent_name.asc&limit=1000")]);
+ const [directory,assignments,profiles]=await Promise.all([api("partner_directory?select=*&order=name.asc&limit=1000"),api("agent_assignments?select=agent_name,lp,rm,level,updated_at&order=agent_name.asc&limit=1000"),api("agent_profiles?select=agent_name,phone,email,updated_at,relationship_status,display_name,powerbi_last_seen_at,powerbi_level,closes_past_year,total_leads_past_year,latest_lead_date,latest_close_date,brokerage&order=agent_name.asc&limit=1000")]);
  if(![directory,assignments,profiles].every(Array.isArray))throw Error("Incomplete shared response");
  const nextRows=mergeDirectory(directory,assignments,profiles),changed=!liveReady||JSON.stringify(nextRows)!==JSON.stringify(rows);rows=nextRows;lastSync=new Date();liveReady=true;retryCount=0;
  $("status").dataset.state="ok";$("status").hidden=true;$("status").textContent="";$("manage").disabled=false;$("add").disabled=false;
@@ -286,6 +286,13 @@ function openPartnerHistory(r){
  const dialog=$("partnerhistorydialog"),host=$("partnerhistorybody");
  $("historypartner-title").textContent=displayName(r.name);$("historypartner-meta").textContent=[r.level?"Level "+levelLabel(r):null,r.lp?"LP: "+r.lp:null,r.rm?"RM: "+r.rm:null].filter(Boolean).join(" · ");
  host.replaceChildren();if(!dialog.open)dialog.showModal();
+ const p=r._profile;
+ const productionSummary=el("div","","history-count");
+ if(p?.powerbi_last_seen_at){
+  const closeLabel=String(p.latest_close_date||"").slice(0,10)>new Date().toISOString().slice(0,10)?"Reported close date":"Last close";
+  productionSummary.textContent=["Power BI "+friendlyDate(p.powerbi_last_seen_at),String(p.total_leads_past_year??"—")+" leads / 12 mo",String(p.closes_past_year??"—")+" closings / 12 mo","Last lead: "+(p.latest_lead_date?friendlyDate(p.latest_lead_date):"—"),closeLabel+": "+(p.latest_close_date?friendlyDate(p.latest_close_date):"—")].join(" · ");
+ }else productionSummary.textContent="No Power BI production record for this partner.";
+ host.append(productionSummary);
  const controls=el("div","","history-tools"),search=el("input"),role=el("select"),refresh=btn("Refresh",reload);
  search.type="search";search.placeholder="Search history";search.setAttribute("aria-label","Search relationship notes");role.setAttribute("aria-label","Filter relationship history by role");
  for(const value of ["All","Director","RM","LP"]){const option=el("option",value==="All"?"All roles":value);option.value=value;role.append(option)}
