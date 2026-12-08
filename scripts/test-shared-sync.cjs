@@ -38,6 +38,14 @@ vm.createContext(context);vm.runInContext(js,context);
  const extract=directory.slice(directory.indexOf('function displayName('),directory.indexOf('async function load()'));
  const {mergeDirectory:merge,displayName,displayEmail,displayPhone,phoneParts,comparePartners,matchesLevel,levelLabel}=vm.runInNewContext(extract+';({mergeDirectory,displayName,displayEmail,displayPhone,phoneParts,comparePartners,matchesLevel,levelLabel})');
  assert.equal(displayName('REED, ALEXIS'),'Alexis Reed');
+ // Levels come from the latest Power BI upload only; agents not on it show "Not on Power BI".
+ const pbLv=merge([{name:'On Report',lp:'Gavin',level:'C'},{name:'Off Report',lp:'Gavin',level:'B'},{name:'Builder Off',lp:'Gavin',level:'Builder'}],
+  [{agent_name:'On Report',lp:'Gavin',level:'C'},{agent_name:'Off Report',lp:'Gavin',level:'B'},{agent_name:'Builder Off',lp:'Gavin',level:'Builder'}],
+  [{agent_name:'On Report',powerbi_level:'A',powerbi_last_seen_at:'2026-12-08T17:40:14Z'},{agent_name:'Off Report',powerbi_level:'B',powerbi_last_seen_at:'2026-11-25T10:00:00Z'},{agent_name:'Builder Off',powerbi_last_seen_at:'2026-11-25T10:00:00Z'}]);
+ assert.equal(pbLv[0].level,'A','current Power BI level wins over a stale saved level');
+ assert.equal(pbLv[1].level,'');assert.equal(levelLabel(pbLv[1]),'Not on Power BI');assert.equal(pbLv[1]._lastLevel,'B');
+ assert.equal(matchesLevel(pbLv[1],'B'),false,'level filters count current Power BI levels only');
+ assert.equal(pbLv[2].level,'Builder');
  // Reactivation: Amanda-owned agents moved off an LP by Power BI reconciliation are labeled and filterable.
  const rx=merge([{name:'Lapsed Agent',lp:'Gavin',rm:'Nyny',level:'B'},{name:'New Agent',lp:'Unassigned',rm:'Amanda',level:'C'}],
   [{agent_name:'Lapsed Agent',lp:'Unassigned',rm:'Amanda',level:'B'},{agent_name:'New Agent',lp:'Unassigned',rm:'Amanda',level:'C'}],
