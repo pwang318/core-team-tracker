@@ -12424,7 +12424,7 @@ window.ctDownloadIncomeWorksheet = function(){
    const channel=all.filter(r=>r.tier==='Channel').length,a=all.filter(r=>r.powerLevel==='A').length,b=all.filter(r=>r.powerLevel==='B').length,c=all.filter(r=>r.powerLevel==='C').length;
    const aTo=all.filter(r=>r.tier==='A'&&r.gap===1).sort((x,y)=>String(x.name).localeCompare(String(y.name))),bTo=all.filter(r=>r.tier==='B'&&r.gap===1).sort((x,y)=>String(x.name).localeCompare(String(y.name))),cTo=all.filter(r=>r.tier==='C'&&r.gap===1).sort((x,y)=>String(x.name).localeCompare(String(y.name))),near=[...aTo,...bTo,...cTo];
    const list=rows=>rows.length?rows.map(r=>pretty(r.name)).join(', '):'None right now';
-   const msg='Hi, Team! Quick Partner Growth update — '+sourceDate()+'\n\n• Channel Accounts: '+channel+' | A Accounts: '+a+' | B Accounts: '+b+' | C Accounts: '+c+'\n• Channel Accounts remain included in A Accounts\n• '+near.length+' partners are one closing from their next growth standard\n\nA nearing Channel standard ('+aTo.length+')\n'+list(aTo)+'\n\nB to A ('+bTo.length+')\n'+list(bTo)+'\n\nC to B ('+cTo.length+')\n'+list(cTo)+'\n\nEvery lead, preapproval and contract gives us another opportunity to grow these relationships. Let’s keep the momentum going!';
+   const msg='Hi, Team! Quick Partner Growth update — '+sourceDate()+'\n\n• Channel Partners: '+channel+' | A Partners: '+a+' | B Partners: '+b+' | C Partners: '+c+'\n• Channel Partners remain included in A Partners\n• '+near.length+' partners are one closing from their next growth standard\n\nA nearing Channel standard ('+aTo.length+')\n'+list(aTo)+'\n\nB to A ('+bTo.length+')\n'+list(bTo)+'\n\nC to B ('+cTo.length+')\n'+list(cTo)+'\n\nEvery lead, preapproval and contract gives us another opportunity to grow these relationships. Let’s keep the momentum going!';
    try{await copyText(msg);if(typeof ctShowToast==='function')ctShowToast('Team growth update copied.');else alert('Team growth update copied.');}catch(e){alert(msg);}
  };
  window.ctExportTierGrowthCsv=function(){
@@ -12499,7 +12499,7 @@ window.ctDownloadIncomeWorksheet = function(){
 
    // Channel summary only: count + exactly who they are.
    const chY=218;ctCanvasRoundRect(ctx,58,chY,964,138,18,white,line);
-   ctx.fillStyle=green;ctx.font='800 34px Calibri, Arial, sans-serif';ctx.fillText(String(exactCounts.Channel)+' CHANNEL ACCOUNT'+(exactCounts.Channel===1?'':'S'),82,chY+48);
+   ctx.fillStyle=green;ctx.font='800 34px Calibri, Arial, sans-serif';ctx.fillText(String(exactCounts.Channel)+' CHANNEL PARTNER'+(exactCounts.Channel===1?'':'S'),82,chY+48);
    ctx.fillStyle=muted;ctx.font='600 18px Calibri, Arial, sans-serif';ctx.fillText('Protect + retain',82,chY+78);
    ctx.fillStyle=ink;ctx.font='700 21px Calibri, Arial, sans-serif';
    const chNames=channels.length?channels.map(r=>pretty(r.name)).join('  •  '):'None in this snapshot';
@@ -12536,7 +12536,7 @@ window.ctDownloadIncomeWorksheet = function(){
    ctx.fillText('Tier roadmap: Start 1 / 12 / 18  •  9/30  2 / 14 / 21  •  10/31  2 / 16 / 24',82,benchY+164);
    ctx.fillText('11/30  3 / 18 / 27  •  12/31 GOAL  4 / 20 / 30     (Channel / A / B)',82,benchY+184);
    ctx.font='600 12px Calibri, Arial, sans-serif';
-   ctx.fillText('Channel Accounts are A Accounts with 10+ closings and remain included in A     Weights: 15 / 15 / 20 pts',82,benchY+204);
+   ctx.fillText('Channel Partners are A Partners with 10+ closings and remain included in A     Weights: 15 / 15 / 20 pts',82,benchY+204);
 
    ctx.fillStyle=ink;ctx.font='800 31px Calibri, Arial, sans-serif';ctx.fillText('Top 10 Partners',58,628);
    ctx.fillStyle=muted;ctx.font='500 17px Calibri, Arial, sans-serif';ctx.fillText('Ranked by 12-month closings',58,658);
@@ -15141,9 +15141,9 @@ window.ctV72OpenMonthlyMetric=async function(key){
   const names=(live.source_records||[]).filter(row=>key==='Total Active'||key===row.level||(key==='Channel'&&row.level==='A'&&row.closings>=10))
     .map(row=>({name:row.name,type:'Power BI '+row.level,outcome:row.closings+' closings',detail:''}));
   const count=key==='Total Active'?meta.total:Number(meta[key]||0);
-  const source='Shared Power BI report · '+(live.imported_at||'date unavailable')+' · '+count+' '+key+' accounts.'+
-    (names.length!==count?' Shared profiles cover '+names.length+' of the reported accounts.':' Agent list matches the displayed count.');
-  ctV72DetailModal(key+' accounts · '+count,source,names);
+  const source='Shared Power BI report · '+(live.imported_at||'date unavailable')+' · '+count+' '+key+' partners.'+
+    (names.length!==count?' Shared profiles cover '+names.length+' of the reported partners.':' Agent list matches the displayed count.');
+  ctV72DetailModal(key+' partners · '+count,source,names);
 };
 function ctV72TileClick(e){
   const weekly=e.target.closest&&e.target.closest('#ct-amanda-snapshot [data-v72-week]'),monthly=e.target.closest&&e.target.closest('#ct-amanda-snapshot [data-v72-month]');
