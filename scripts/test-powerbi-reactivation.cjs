@@ -176,3 +176,9 @@ function fakeApi(state){
 // Duplicates confirmed by Nyny (Dec 8): one record per person survives.
 {const d=R.findDuplicates([{agent_name:'Heather Minier',lp:'Osgood'},{agent_name:'HEATHER HENRY-MINOR',lp:'Jordan'},{agent_name:'SLAVI JORDANOV',lp:'Said'},{agent_name:'SLAVISHA JORDANOV',lp:'Said'},{agent_name:'Sasha Antonova',lp:'Said'},{agent_name:'Alexandra Antonova',lp:'Jordan'}],[]);
  assert.equal(d.length,3);assert.ok(d.some(g=>g.retire.some(r=>r.agent_name==='Heather Minier')&&g.keep.agent_name==='HEATHER HENRY-MINOR'));console.log('confirmed duplicate tests passed');}
+// History rows never share an agent_key with outreach tasks (rm_work_queue is unique per week + agent_key).
+(async()=>{const posts=[];const api={post:async(p,b)=>{posts.push(b);return [Object.assign({id:posts.length},b)];},patch:async()=>[{}],get:async()=>[]};
+ const pl={moves:[{name:'Zach Repp',lp:'Said',rm:'',route:'amanda',newRm:'Amanda',task_date:'2026-12-08',level:'C'}],protected:[],uncertain:[],before:{},reportSize:140,today:'2026-12-08',duplicates:[{keep:{agent_name:'Alexandra Antonova',lp:'Jordan'},retire:[{agent_name:'Sasha Antonova',lp:'Said'}]}]};
+ await R.execute(api,pl,{asOf:'2026-12-07'},{ctx:{}});
+ const keys=posts.filter(b=>b.week_start==='2026-12-07').map(b=>b.agent_key);assert.equal(new Set(keys).size,keys.length,'no week/agent_key collisions: '+keys.join(','));
+ console.log('ledger key tests passed');})().catch(e=>{console.error(e);process.exit(1);});

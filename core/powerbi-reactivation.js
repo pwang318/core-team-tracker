@@ -19,7 +19,7 @@
   else root.CTReactivation=factory();
 })(typeof self!=="undefined"?self:this,function(){
   "use strict";
-  var VERSION="2026-12-08.3";
+  var VERSION="2026-12-08.4";
   var LPS=["Gavin","Jordan","Karen","Osgood","Said"];
   var SOURCE="Power BI Reactivation";
   var LEDGER_OWNER="Reactivation Ledger";
@@ -50,6 +50,10 @@
   // Middle initials are ignored ("Shayne D. Boyd" = "Shayne Boyd").
   function looseKey(value){return nameKey(value).split(" ").filter(function(t){return !/^[a-z]$/.test(t);}).join(" ");}
   function canonicalKey(value){var k=looseKey(value);return VERIFIED_ALIASES[k]||k;}
+  // rm_work_queue is unique per (week, agent_key). History rows get their own key namespace so they
+  // never block the agent's outreach task in the same week, or a duplicate's keeper. Readers match
+  // history by agent_name, never by agent_key.
+  function ledgerKey(kind,name){return "ledger:"+kind+":"+nameKey(name);}
   function editDistance(a,b){var m=[],i,j;for(i=0;i<=a.length;i++)m[i]=[i];for(j=1;j<=b.length;j++)m[0][j]=j;
     for(i=1;i<=a.length;i++)for(j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return m[a.length][b.length];}
 
@@ -270,7 +274,7 @@
     for(var qi=0;qi<(planned.restores||[]).length;qi++){
       var q=planned.restores[qi];
       try{
-        var rl=await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:q.name,agent_key:canonicalKey(q.name),source:SOURCE,activity_type:"Restored to LP",status:"restored",
+        var rl=await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:q.name,agent_key:ledgerKey("restored",q.name),source:SOURCE,activity_type:"Restored to LP",status:"restored",
           reason:JSON.stringify({v:1,category:"Director-approved restore",restored_lp:q.lp,previous_lp:"__REMOVED__",restored_at:nowIso}),tier:q.level||null,priority_score:0,work_date:today,week_start:week});
         if(!Array.isArray(rl)||!rl.length)throw new Error("Restore history could not be verified");
         var back=await api.patch("agent_assignments?agent_name=eq."+encodeURIComponent(q.name)+"&lp=eq.__REMOVED__",{lp:q.lp,updated_at:nowIso});
@@ -287,7 +291,7 @@
       for(var ri=0;ri<dup.retire.length;ri++){
         var r=dup.retire[ri];
         try{
-          var lg=await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:r.agent_name,agent_key:canonicalKey(r.agent_name),source:SOURCE,activity_type:"Duplicate merged",status:"merged",
+          var lg=await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:r.agent_name,agent_key:ledgerKey("merged",r.agent_name),source:SOURCE,activity_type:"Duplicate merged",status:"merged",
             reason:JSON.stringify({v:1,category:"Duplicate record",merged_into:dup.keep.agent_name,previous_lp:r.lp,previous_rm:r.rm||"Unassigned",merged_at:nowIso}),tier:r.level||null,priority_score:0,work_date:today,week_start:week});
           if(!Array.isArray(lg)||!lg.length)throw new Error("Merge history could not be verified");
           var gone=await api.patch("agent_assignments?agent_name=eq."+encodeURIComponent(r.agent_name)+"&lp=eq."+encodeURIComponent(r.lp),{lp:"__REMOVED__",updated_at:nowIso});
@@ -308,7 +312,7 @@
           var dir=m.route==="director",st=dir?"director":"reactivation";
           var entry={v:1,category:dir?"Director strategic":"Reactivation",reason:REASON,previous_lp:m.lp,previous_rm:m.rm||"Unassigned",new_rm:m.newRm,strategic:m.strategic||"",archived:!!m.archived,reassigned_at:nowIso,
             report_as_of:report.asOf||"",report_rows:planned.reportSize,historical_level:m.level,closed_past_year:m.closed_past_year,total_leads:m.total_leads,latest_lead:m.latest_lead,latest_close:m.latest_close};
-          var led=await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:m.name,agent_key:key,source:SOURCE,activity_type:dir?"Director strategic":"Reactivation",status:st,
+          var led=await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:m.name,agent_key:ledgerKey(st,m.name),source:SOURCE,activity_type:dir?"Director strategic":"Reactivation",status:st,
             reason:JSON.stringify(entry),tier:m.level||null,priority_score:m.score,work_date:today,week_start:week});
           if(!Array.isArray(led)||!led.length)throw new Error("Reactivation history could not be verified");
           created=led[0];ledger.push(created);
