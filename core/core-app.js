@@ -2290,27 +2290,9 @@
     window.addEventListener('hashchange', function () { var k = readHashKey(); if (k) { setKey(k); loadAll(); } });
     window.addEventListener('storage', function (e) { if (e.key === KEY_STORE) { teamKey = e.newValue; loadAll(); } });
   }
-  window.ctEnsureDirectorWeeklyHubAccess = function () {
-    var currentKey = mgrKey || teamKey || OPEN_KEY;
-    function validateDirectorKey(key) {
-      return rpc('core_api_session', { p_key: key }).then(function (session) {
-        if (!session || session.tier !== 'admin') throw new Error('CORE_FORBIDDEN: Director access is required for the combined Tuesday import.');
-        setMgrKey(key);
-        return key;
-      });
-    }
-    return rpc('core_api_session', { p_key: currentKey }).catch(function () { return null; }).then(function (session) {
-      if (session && session.tier === 'admin') return validateDirectorKey(currentKey);
-      var code = window.prompt('Director passcode for the combined Tuesday import');
-      if (!code || !code.trim()) throw new Error('Director access is required. The combined import was canceled before changing either tracker.');
-      return validateDirectorKey(code.trim());
-    });
-  };
   window.ctImportPipelineFromWeeklyHub = function (rows, file, weekDate) {
     if (!Array.isArray(rows) || !rows.length) return Promise.reject(new Error('The combined workbook has no pipeline rows.'));
-    return window.ctEnsureDirectorWeeklyHubAccess().then(function (key) {
-      return rpc('core_import_pipeline', { p_key: key, p_actor: 'Director', p_rows: rows, p_file: file, p_plan_date: weekDate });
-    }).then(function (result) {
+    return apiAct('core_import_pipeline', { p_rows: rows, p_file: file, p_plan_date: weekDate }).then(function (result) {
       return loadAll().catch(function (error) { return error; }).then(function (refreshError) {
         var tasks = (S.tasks || []).filter(function (task) {
           return task.task_type === 'tuesday' && String(task.plan_week || task.due_date || '').slice(0, 10) === String(result.tuesday || weekDate).slice(0, 10);
