@@ -117,6 +117,8 @@ function fakeApi(state){
  api2.patch=async(path,body)=>{if(path.startsWith('agent_assignments')){s2.agent_assignments[0].lp='Said';}return realPatch(path,body);};
  const race=await R.reconcile(api2,{rows,today});
  assert.equal(race.result.skipped.length,1);assert.equal(s2.agent_assignments[0].lp,'Said');
+ assert.equal(s2.rm_work_queue.find(r=>r.agent_name==='Race Agent'&&r.owner==='Reactivation Ledger').status,'superseded','losing run keeps no live history');
+ assert.equal(s2.rm_work_queue.filter(r=>r.agent_name==='Race Agent'&&r.owner==='Amanda').length,0,'losing run creates no task');
  // Strategy text by history
  assert.match(R.outreachStrategy({historical_level:'A'}),/High-value/);
  console.log('powerbi-reactivation tests passed');

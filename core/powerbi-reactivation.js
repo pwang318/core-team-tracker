@@ -189,13 +189,14 @@
     return runs.length?runs[runs.length-1]:null;
   }
   // Report from the rows of an upload (array of objects keyed by Power BI column header).
-  function reportFromRows(rows){
+  function reportFromRows(rows,uploadDay){
+    uploadDay=uploadDay||isoDay(new Date());
     var names=[],asOf="",los=new Set(),headers=null;
     (rows||[]).forEach(function(r){
       if(!headers)headers=Object.keys(r||{});
       var n=String(r&&r["Agent"]||"").trim();if(!n||/^agent$|^nan$/i.test(n))return;names.push(n);
       if(r["LO"])los.add(String(r["LO"]).trim().toUpperCase());
-      ["Latest Lead (In Velocify)","Latest File Started","Latest Contract","Latest Close"].forEach(function(c){var d=excelDay(r[c]);if(d&&d>asOf)asOf=d;});
+      ["Latest Lead (In Velocify)","Latest File Started","Latest Contract","Latest Close"].forEach(function(c){var d=excelDay(r[c]);if(d&&d<=uploadDay&&d>asOf)asOf=d;});
     });
     return {index:buildReportIndex(names),asOf:asOf,headers:headers,loanOfficers:Array.from(los),source:"upload"};
   }
@@ -209,7 +210,8 @@
     var stamps=(profiles||[]).map(function(p){return Date.parse(p.powerbi_last_seen_at||"");}).filter(isFinite);
     if(!stamps.length)return {index:buildReportIndex([]),asOf:"",source:"profiles"};
     var latest=Math.max.apply(null,stamps),pop=(profiles||[]).filter(function(p){var t=Date.parse(p.powerbi_last_seen_at||"");return isFinite(t)&&latest-t<5*60000;});
-    var asOf="";pop.forEach(function(p){[p.latest_lead_date,p.latest_close_date].forEach(function(d){d=String(d||"").slice(0,10);if(d>asOf)asOf=d;});});
+    // Scheduled (future) closings are not evidence of report freshness; cap at the upload day.
+    var cap=isoDay(new Date(latest)),asOf="";pop.forEach(function(p){[p.latest_lead_date,p.latest_close_date].forEach(function(d){d=String(d||"").slice(0,10);if(d<=cap&&d>asOf)asOf=d;});});
     return {index:buildReportIndex(pop.map(function(p){return p.agent_name;})),asOf:asOf,stamp:new Date(latest).toISOString(),source:"profiles"};
   }
 
@@ -221,15 +223,24 @@
     for(var i=0;i<planned.moves.length;i++){
       var m=planned.moves[i],key=canonicalKey(m.name);
       try{
-        var live=ledger.filter(function(r){return canonicalKey(r.agent_name)===key&&LIVE_LEDGER.indexOf(r.status)>=0;});
+        // 1) History first, so the previous LP/RM is never lost even if a later step fails.
+        var live=ledger.filter(function(r){return canonicalKey(r.agent_name)===key&&LIVE_LEDGER.indexOf(r.status)>=0;}),created=null;
         if(!live.length){
           var entry={v:1,category:"Reactivation",reason:REASON,previous_lp:m.lp,previous_rm:m.rm||"Unassigned",new_rm:"Amanda",reassigned_at:nowIso,
             report_as_of:report.asOf||"",report_rows:planned.reportSize,historical_level:m.level,closed_past_year:m.closed_past_year,total_leads:m.total_leads,latest_lead:m.latest_lead,latest_close:m.latest_close};
           var led=await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:m.name,agent_key:key,source:SOURCE,activity_type:"Reactivation",status:"reactivation",
             reason:JSON.stringify(entry),tier:m.level||null,priority_score:m.score,work_date:today,week_start:week});
           if(!Array.isArray(led)||!led.length)throw new Error("Reactivation history could not be verified");
-          ledger.push(led[0]);
+          created=led[0];ledger.push(created);
         }
+        // 2) Ownership change, conditional on the previous LP: a concurrent manual change (or another
+        //    browser running the same reconciliation) always wins and nothing is duplicated.
+        var changed=await api.patch("agent_assignments?agent_name=eq."+encodeURIComponent(m.name)+"&lp=eq."+encodeURIComponent(m.lp),{lp:"Unassigned",rm:"Amanda",updated_at:nowIso});
+        if(!Array.isArray(changed)||changed.length!==1){
+          if(created&&created.id!=null){await api.patch("rm_work_queue?id=eq."+encodeURIComponent(created.id)+"&status=eq.reactivation",{status:"superseded"}).catch(function(){});created.status="superseded";}
+          result.skipped.push({name:m.name,lp:m.lp,why:"Assignment changed by someone else during the run; left as is"});continue;
+        }
+        // 3) Outreach task for Amanda, once.
         var hasTask=openTasks.some(function(t){return canonicalKey(t.agent_name)===key;});
         if(!hasTask){
           var task=await api.post("rm_work_queue",{owner:"Amanda",agent_name:m.name,agent_key:key,source:SOURCE,activity_type:TASK_TYPE,status:"open",
@@ -238,9 +249,7 @@
           if(!Array.isArray(task)||!task.length)throw new Error("Outreach task could not be verified");
           openTasks.push(task[0]);result.tasksCreated++;
         }else result.tasksExisting++;
-        // Conditional on the previous LP: if someone changed this agent meanwhile, their change wins.
-        var changed=await api.patch("agent_assignments?agent_name=eq."+encodeURIComponent(m.name)+"&lp=eq."+encodeURIComponent(m.lp),{lp:"Unassigned",rm:"Amanda",updated_at:nowIso});
-        if(!Array.isArray(changed)||changed.length!==1){result.skipped.push({name:m.name,lp:m.lp,why:"Assignment changed by someone else during the run; left as is"});continue;}
+        // 4) Partner Directory mirror.
         directory.filter(function(d){return canonicalKey(d.name)===key&&!d.archived&&d.lp===m.lp;}).forEach(function(d){d._update=true;});
         for(var j=0;j<directory.length;j++){var d=directory[j];if(!d._update)continue;delete d._update;
           await api.patch("partner_directory?id=eq."+encodeURIComponent(d.id)+"&lp=eq."+encodeURIComponent(m.lp),{lp:"Unassigned",rm:"Amanda"}).catch(function(e){result.errors.push({name:m.name,error:"Directory: "+e.message});});}
@@ -257,7 +266,7 @@
   /* One call for both the upload hook and the manual Admin button. */
   async function reconcile(api,opts){
     opts=opts||{};var ctx=await loadContext(api);
-    var report=opts.rows?reportFromRows(opts.rows):reportFromProfiles(ctx.profiles);
+    var report=opts.rows?reportFromRows(opts.rows,opts.today):reportFromProfiles(ctx.profiles);
     var check=validateReport(report,lastRun(ctx),{today:opts.today||isoDay(new Date())});
     var planned=plan(ctx,report,{today:opts.today,strategicCheck:opts.strategicCheck,allowLargeMove:opts.allowLargeMove});
     var out={report:{size:report.index.size,asOf:report.asOf,source:report.source,stamp:report.stamp||""},check:check,plan:planned,result:null};
@@ -267,6 +276,25 @@
     var verified={};LPS.forEach(function(l){verified[l]=0;});fresh.forEach(function(a){if(LPS.indexOf(a.lp)>=0)verified[a.lp]++;});
     out.verifiedAfter=verified;out.verifiedTotal=LPS.reduce(function(s,l){return s+verified[l];},0);
     return out;
+  }
+
+  /*
+   * Automatic mode for future uploads: when a newer Power BI population has been stamped than the
+   * last accepted run, reconcile it. The very first reconciliation is always run by a person from
+   * the Director Hub so the initial move is reviewed; every later complete upload runs by itself.
+   */
+  async function autoRunIfNew(api,opts){
+    opts=opts||{};
+    var runs=await api.get("rm_work_queue?select=reason,created_at&owner=eq."+encodeURIComponent(LEDGER_OWNER)+"&status=eq.run&order=created_at.desc&limit=5");
+    if(!Array.isArray(runs)||!runs.length)return {skipped:"No reviewed reconciliation yet; run the first one from the Director Hub."};
+    var prev=parseLedger(runs[0]);
+    if(Date.now()-Date.parse(runs[0].created_at||0)<2*60000)return {skipped:"A reconciliation just ran."};
+    var stampRows=await api.get("agent_profiles?select=powerbi_last_seen_at&powerbi_last_seen_at=not.is.null&order=powerbi_last_seen_at.desc&limit=1");
+    var stamp=Array.isArray(stampRows)&&stampRows[0]?stampRows[0].powerbi_last_seen_at:"";
+    if(!stamp||!prev.stamp||Date.parse(stamp)<=Date.parse(prev.stamp)+1000)return {skipped:"No new Power BI upload since the last reconciliation."};
+    // Let the upload finish stamping every row before reading the population.
+    if(Date.now()-Date.parse(stamp)<3*60000)return {skipped:"Power BI upload still settling; will check again."};
+    return reconcile(api,opts);
   }
 
   /* RM-side helpers used by Amanda's dashboard. */
@@ -287,6 +315,6 @@
 
   return {VERSION:VERSION,LPS:LPS,SOURCE:SOURCE,LEDGER_OWNER:LEDGER_OWNER,REASON:REASON,TASK_TYPE:TASK_TYPE,
     nameKey:nameKey,looseKey:looseKey,canonicalKey:canonicalKey,buildReportIndex:buildReportIndex,matchAgent:matchAgent,strategicReason:strategicReason,
-    validateReport:validateReport,plan:plan,execute:execute,reconcile:reconcile,loadContext:loadContext,reportFromRows:reportFromRows,reportFromProfiles:reportFromProfiles,
+    validateReport:validateReport,plan:plan,execute:execute,reconcile:reconcile,autoRunIfNew:autoRunIfNew,loadContext:loadContext,reportFromRows:reportFromRows,reportFromProfiles:reportFromProfiles,
     parseLedger:parseLedger,stageFor:stageFor,outreachStrategy:outreachStrategy,priorityScore:priorityScore,businessDays:businessDays,mondayOf:mondayOf,isoDay:isoDay,lastRun:lastRun};
 });
