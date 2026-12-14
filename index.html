@@ -960,7 +960,7 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
 </div>
 </div>
 <div aria-label="Core Team Tracker navigation" class="who-bar">
-<div class="ct-nav-section"><div class="ct-nav-label">TEAM</div><button class="who-btn ct-nav-btn wb-Snapshot" data-route="snapshot" onclick="lpv2Route('snapshot',this)" type="button"><span class="ct-nav-icon">▦</span><span>Team Snapshot</span></button><button class="who-btn ct-nav-btn" data-route="portfolio" onclick="lpv2Route('portfolio',this)" type="button"><span>Portfolio</span></button><button class="who-btn ct-nav-btn wb-ProductionManager" data-route="production-manager" onclick="lpv2Route('production-manager',this)" type="button"><span class="ct-nav-icon">◈</span><span>Production Manager</span></button></div>
+<div class="ct-nav-section"><div class="ct-nav-label">TEAM</div><button class="who-btn ct-nav-btn wb-Snapshot" data-route="snapshot" onclick="lpv2Route('snapshot',this)" type="button"><span class="ct-nav-icon">▦</span><span>Team Snapshot</span></button><button class="who-btn ct-nav-btn" data-route="portfolio" onclick="lpv2Route('portfolio',this)" type="button"><span>Portfolio</span></button><a class="who-btn ct-nav-btn" style="text-decoration:none" href="./partner-directory.html" target="_blank" rel="noopener">Contacts</a><button class="who-btn ct-nav-btn wb-ProductionManager" data-route="production-manager" onclick="lpv2Route('production-manager',this)" type="button"><span class="ct-nav-icon">◈</span><span>Production Manager</span></button></div>
 <div class="ct-nav-section"><div class="ct-nav-label">LOAN PARTNERS</div>
 <button class="who-btn ct-nav-btn wb-Gavin" data-lp="Gavin" data-route="lp" onclick="lpv2Route('lp',this)" type="button">Gavin</button><button class="who-btn ct-nav-btn wb-Karen" data-lp="Karen" data-route="lp" onclick="lpv2Route('lp',this)" type="button">Karen</button><button class="who-btn ct-nav-btn wb-Osgood" data-lp="Osgood" data-route="lp" onclick="lpv2Route('lp',this)" type="button">Osgood</button><button class="who-btn ct-nav-btn wb-Jordan" data-lp="Jordan" data-route="lp" onclick="lpv2Route('lp',this)" type="button">Jordan</button><button class="who-btn ct-nav-btn wb-Said" data-lp="Said" data-route="lp" onclick="lpv2Route('lp',this)" type="button">Said</button><button class="who-btn ct-nav-btn wb-Isaak" data-lp="Isaak" data-route="lp" onclick="lpv2Route('lp',this)" type="button">Isaak</button></div>
 <div class="ct-nav-section"><div class="ct-nav-label">SHARED WORK</div><button class="who-btn ct-nav-btn wb-FaceTime" data-route="facetime" onclick="lpv2Route('facetime',this)" type="button">Face Time</button><button class="who-btn ct-nav-btn wb-Leads" data-route="leads" onclick="lpv2Route('leads',this)" type="button">Referral Leads</button><button class="who-btn ct-nav-btn" data-route="agent-health" onclick="lpv2Route('agent-health',this)" type="button">Agent Health / Roster</button><button class="who-btn ct-nav-btn" data-route="co-marketing" onclick="lpv2Route('co-marketing',this)" type="button"><span class="ct-nav-icon">◎</span><span>Co-Marketing</span></button><button class="who-btn ct-nav-btn wb-FileIntegrity" data-route="file-integrity" onclick="lpv2Route('file-integrity',this)" type="button">File Quality</button></div>
@@ -3786,10 +3786,10 @@ function queueNote(ta){
 
 
 function loadAgentContact(name,safeId){
-  if(contactCache[name]){renderInlineContact(name,safeId,contactCache[name]);return;}
+  if(contactCache[name]&&Date.now()-(contactCache[name]._readAt||0)<30000){renderInlineContact(name,safeId,contactCache[name]);return;}
   sbFetch("GET","agent_profiles?agent_name=ilike."+encodeURIComponent(name)+"&limit=1").then(function(res){
     var data=(res&&res.length)?res[0]:{agent_name:name};
-    contactCache[name]=data;renderInlineContact(name,safeId,data);
+    data._readAt=Date.now();contactCache[name]=data;renderInlineContact(name,safeId,data);
   }).catch(function(){contactCache[name]={agent_name:name};renderInlineContact(name,safeId,contactCache[name]);});
 }
 
@@ -3852,11 +3852,13 @@ function openLpContactModal(name){
   if(lpSel)lpSel.value=(ag&&ag[2])||"Unassigned";
   sbFetch("GET","agent_assignments?agent_name=ilike."+encodeURIComponent(name)+"&select=*&limit=5").then(function(rows){
     var ar=(rows||[]).find(function(r){return assignmentKey(r.agent_name)===assignmentKey(name);})||(rows||[])[0];
+    if(editingLpContact!==name)return;
     if(ar){agentRmOwners[assignmentKey(ar.agent_name)]=ar.rm||"";if(rmSel)rmSel.value=ar.rm||"";if(lpSel)lpSel.value=(ar.lp&&ar.lp!=="__REMOVED__")?ar.lp:"Unassigned";}
   }).catch(function(){});
-  if(!contactCache[name]){
+  if(!contactCache[name]||Date.now()-(contactCache[name]._readAt||0)>30000){
     sbFetch("GET","agent_profiles?agent_name=ilike."+encodeURIComponent(name)+"&limit=1").then(function(res){
       var data=(res&&res.length)?res[0]:{agent_name:name};
+      if(editingLpContact!==name||document.querySelector("#lpContactModal input:focus"))return;
       contactCache[name]=data;
       document.getElementById("lp-cm-display-name").value=data.display_name||"";
       document.getElementById("lp-cm-phone").value=data.phone||"";
