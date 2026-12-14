@@ -201,7 +201,7 @@ function currentLevel(d,assignment,profile,latest){
  const saved=["A","B","C","Builder","Channel"].includes(assignment?.level)?assignment.level:profile?.powerbi_level||d.level;
  if(!latest)return saved;
  const seen=Date.parse(profile?.powerbi_last_seen_at||"");
- if(Number.isFinite(seen)&&Math.abs(seen-latest)<300000)return profile.powerbi_level||saved;
+ if(Number.isFinite(seen)&&seen===latest)return profile.powerbi_level||saved;
  return curated||"";
 }
 function mergeDirectory(directory,assignments,profiles,ledger){
@@ -210,19 +210,17 @@ function mergeDirectory(directory,assignments,profiles,ledger){
  const react=new Map();(ledger||[]).forEach(l=>{let e={};try{e=JSON.parse(l.reason||"{}")||{}}catch(_){}react.set(identity(l.agent_name),{previous_lp:e.previous_lp||"",reassigned_at:e.reassigned_at||"",status:l.status})});
  const latest=Math.max(0,...profiles.map(x=>Date.parse(x.powerbi_last_seen_at||"")||0));
  const roster=directory.slice();
- // The saved directory is a curated roster, not the entire source of truth.
- // Include new current Power BI relationships and outstanding previously verified unassigned relationships.
+ // Shared profiles determine membership, including off-report relationships.
  for(const profile of profiles){
-  const key=identity(profile.agent_name),assignment=a.get(key),stamp=Date.parse(profile.powerbi_last_seen_at||"");
+  const key=identity(profile.agent_name),assignment=a.get(key);
   if(!key||seen.has(key)||p.get(key)!==profile||removedProfile(profile)||assignment?.lp==="__REMOVED__")continue;
-  if(!["A","B","C","Channel"].includes(profile.powerbi_level)||!Number.isFinite(stamp)||!(Math.abs(stamp-latest)<1000||normalizedLP(assignment?.lp)==="Unassigned"))continue;
   seen.add(key);roster.push({name:profile.agent_name,lp:normalizedLP(assignment?.lp),rm:assignment?.rm||"",level:profile.powerbi_level,phone:profile.phone||"",email:profile.email||"",archived:false,_derived:true});
  }
  return roster.map(d=>{const assignment=a.get(identity(d.name)),profile=p.get(identity(d.name)),lp=normalizedLP(assignment?.lp);
  const company=builderCompany(d,profile);
  const issue=!assignment?"Assignment missing or ambiguous":lp==="Unassigned"&&String(assignment.lp||"").trim()&&!["unassigned","__removed__"].includes(String(assignment.lp).trim().toLowerCase())?"Unrecognized LP in shared record":lp==="Unassigned"&&d.lp&&normalizedLP(d.lp)!=="Unassigned"?"LP assignment differs between directory and shared record":!profile?"Contact profile missing or ambiguous":d.email&&profile.email&&d.email.trim().toLowerCase()!==profile.email.trim().toLowerCase()?"Email differs between the shared profile and directory":"";
  const rx=react.get(identity(d.name)),reactivation=rx&&assignment?.rm==="Amanda"&&lp==="Unassigned"?rx:null;
- return {...d,_reactivation:reactivation,_directory:d,_assignment:assignment,_assignmentAmbiguous:a.has(identity(d.name))&&!assignment,_profile:profile,_channel:Number(profile?.closes_past_year)>=10,_builder:!!company||d.level==="Builder"||assignment?.level==="Builder",_builderCompany:company,_conflict:!!issue,_issue:issue,lp,rm:assignment?.rm||"",level:currentLevel(d,assignment,profile,latest),_lastLevel:["A","B","C","Channel"].includes(assignment?.level)?assignment.level:profile?.powerbi_level||d.level,phone:profile?.phone||d.phone||"",email:profile?.email||d.email||"",archived:!!(d.archived||assignment?.lp==="__REMOVED__"||removedProfile(profile))};
+ return {...d,_reactivation:reactivation,_directory:d,_assignment:assignment,_assignmentAmbiguous:a.has(identity(d.name))&&!assignment,_profile:profile,_channel:Number(profile?.closes_past_year)>=10,_builder:!!company||d.level==="Builder"||assignment?.level==="Builder",_builderCompany:company,_conflict:!!issue,_issue:issue,lp,rm:assignment?.rm||"",level:currentLevel(d,assignment,profile,latest),_lastLevel:["A","B","C","Channel"].includes(assignment?.level)?assignment.level:profile?.powerbi_level||d.level,phone:(profile?profile.phone:d.phone)||"",email:(profile?profile.email:d.email)||"",archived:!!(!profile||d.archived||assignment?.lp==="__REMOVED__"||removedProfile(profile))};
  });
 }
 async function load(){
@@ -230,13 +228,13 @@ async function load(){
  clearTimeout(retryTimer);retryTimer=null;lastAttempt=Date.now();
  if(!lastSync){$("status").hidden=false;$("status").dataset.state="";$("status").textContent="Connecting to shared directory…";$("cards").replaceChildren(el("p","Loading partner records…","empty"))}
  loading=(async()=>{try{
- const [directory,assignments,profiles,ledger]=await Promise.all([api("partner_directory?select=*&order=name.asc&limit=1000"),api("agent_assignments?select=agent_name,lp,rm,level,updated_at&order=agent_name.asc&limit=1000"),api("agent_profiles?select=agent_name,phone,email,updated_at,relationship_status,display_name,powerbi_last_seen_at,powerbi_level,closes_past_year,total_leads_past_year,latest_lead_date,latest_close_date,brokerage&order=agent_name.asc&limit=1000"),api("rm_work_queue?select=agent_name,status,reason&owner=eq.Reactivation%20Ledger&status=in.(reactivation,ready_for_lp)&limit=2000").catch(()=>[])]);
+ const [directory,assignments,profiles,ledger]=await Promise.all([api("partner_directory?select=*&order=name.asc&limit=1000"),api("agent_assignments?select=agent_name,lp,rm,level,updated_at&order=agent_name.asc&limit=1000"),api("agent_profiles?select=agent_name,phone,email,updated_at,relationship_status,display_name,lp_outreach_status,relationship_type,strategic_partner_category,powerbi_last_seen_at,powerbi_level,closes_past_year,total_leads_past_year,latest_lead_date,latest_close_date,brokerage&order=agent_name.asc&limit=1000"),api("rm_work_queue?select=agent_name,status,reason&owner=eq.Reactivation%20Ledger&status=in.(reactivation,ready_for_lp)&limit=2000").catch(()=>[])]);
  if(![directory,assignments,profiles].every(Array.isArray))throw Error("Incomplete shared response");
  const nextRows=mergeDirectory(directory,assignments,profiles,Array.isArray(ledger)?ledger:[]),changed=!liveReady||JSON.stringify(nextRows)!==JSON.stringify(rows);rows=nextRows;lastSync=new Date();liveReady=true;retryCount=0;
  $("status").dataset.state="ok";$("status").hidden=true;$("status").textContent="";$("manage").disabled=false;$("add").disabled=false;
  if(changed)render();else updateReviewButton();
  // This tab's last successful view only; never use the cache for writes.
- try{sessionStorage.setItem("core-directory-view-v1",JSON.stringify({at:lastSync.toISOString(),rows:rows.filter(r=>!r.archived).map(r=>({name:r.name,lp:r.lp,rm:r.rm,level:r.level,phone:r.phone,email:r.email,archived:false,_channel:r._channel,_builder:r._builder,_builderCompany:r._builderCompany,_profile:r._profile?{agent_name:r._profile.agent_name}:null,_assignment:r._assignment?{agent_name:r._assignment.agent_name}:null}))}))}catch(_){}
+ try{sessionStorage.setItem("core-directory-view-v1",JSON.stringify({at:lastSync.toISOString(),rows:rows.filter(r=>!r.archived).map(r=>({name:r.name,lp:r.lp,rm:r.rm,level:r.level,phone:r.phone,email:r.email,archived:false,_channel:r._channel,_builder:r._builder,_builderCompany:r._builderCompany,_profile:r._profile?{agent_name:r._profile.agent_name,display_name:r._profile.display_name,brokerage:r._profile.brokerage,lp_outreach_status:r._profile.lp_outreach_status}:null,_assignment:r._assignment?{agent_name:r._assignment.agent_name}:null}))}))}catch(_){}
  }catch(e){
  liveReady=false;$("manage").disabled=true;$("add").disabled=true;$("status").dataset.state="error";$("status").hidden=false;
  const message=lastSync?"Connection interrupted · showing last loaded partners ("+lastSync.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+"). Editing is paused.":"Unable to connect to the shared directory. Your partner records have not been deleted.";
@@ -251,9 +249,10 @@ function restoreDirectoryView(){
  rows=cache.rows;lastSync=new Date(stamp);$("status").hidden=false;$("status").dataset.state="warning";$("status").textContent="Showing last loaded partners · reconnecting to shared directory…";render();
  }catch(_){}
 }
-function filteredRows(){const q=$("search").value.trim().toLowerCase(),rm=$("rm").value,level=$("level").value,contact=$("contactfilter").value,sort=$("sort").value,digits=q.replace(/\D/g,"");return rows.filter(r=>r.archived===archived&&(!reviewOnly||r._conflict)&&(!lp||r.lp===lp)&&(!rm||(rm==="unassigned"?!r.rm:rm==="reactivation"?!!r._reactivation:r.rm===rm))&&matchesLevel(r,level)&&(!contact||(contact==="complete"?hasFullContact(r):!hasFullContact(r)))&&(!q||[r.name,displayName(r.name),displayName(r.name).split(" ").reverse().join(" "),r.phone,displayPhone(r.phone),displayEmail(r.email),r._builderCompany,r.lp,r.rm,levelLabel(r),r._profile?.strategic_partner_category].join(" ").toLowerCase().includes(q)||(/^[+\d\s().-]+$/.test(q)&&digits.length>=3&&String(r.phone||"").replace(/\D/g,"").includes(digits)))).sort((a,b)=>comparePartners(a,b,sort))}
+function partnerLabel(r){return displayName(!removedProfile(r._profile)&&r._profile?.display_name||r.name)}
+function filteredRows(){const q=$("search").value.trim().toLowerCase(),rm=$("rm").value,level=$("level").value,contact=$("contactfilter").value,sort=$("sort").value,digits=q.replace(/\D/g,"");return rows.filter(r=>r.archived===archived&&(!reviewOnly||r._conflict)&&(!lp||r.lp===lp)&&(!rm||(rm==="unassigned"?!r.rm:rm==="reactivation"?!!r._reactivation:r.rm===rm))&&matchesLevel(r,level)&&(!contact||(contact==="complete"?hasFullContact(r):!hasFullContact(r)))&&(!q||[r.name,partnerLabel(r),r._profile?.brokerage,r._profile?.lp_outreach_status,displayName(r.name),displayName(r.name).split(" ").reverse().join(" "),r.phone,displayPhone(r.phone),displayEmail(r.email),r._builderCompany,r.lp,r.rm,levelLabel(r),r._profile?.strategic_partner_category].join(" ").toLowerCase().includes(q)||(/^[+\d\s().-]+$/.test(q)&&digits.length>=3&&String(r.phone||"").replace(/\D/g,"").includes(digits)))).sort((a,b)=>comparePartners(a,b,sort))}
 function csvCell(value){let v=String(value??"");if(/^[\s\u0000-\u001f]*[=+\-@]/.test(v)||/^[\t\r\n]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'}
-function buildPartnerCSV(data){const headers=["Partner","Level","LP","RM","Phone","Email","Meeting date","Meeting status","Follow-up / notes"];const ordered=data;return "\uFEFF"+[headers,...ordered.map(r=>[displayName(r.name),levelLabel(r),r.lp,r.rm||"Unassigned",displayPhone(r.phone),displayEmail(r.email),"","",""])].map(row=>row.map(csvCell).join(",")).join("\r\n")+"\r\n"}
+function buildPartnerCSV(data){const headers=["Partner","Level","LP","RM","Phone","Email","Meeting date","Meeting status","Follow-up / notes"];const ordered=data;return "\uFEFF"+[headers,...ordered.map(r=>[partnerLabel(r),levelLabel(r),r.lp,r.rm||"Unassigned",displayPhone(r.phone),displayEmail(r.email),"","",""])].map(row=>row.map(csvCell).join(",")).join("\r\n")+"\r\n"}
 function exportPartners(){if(!liveReady)return;const filtered=filteredRows();if(!filtered.length)return;const scope=[lp,$("rm").value,$("level").value,archived?"archived":"active"].filter(Boolean).join("-").replace(/[^a-zA-Z0-9-]/g,"");const date=new Date().toLocaleDateString("en-CA");const blob=new Blob([buildPartnerCSV(filtered)],{type:"text/csv;charset=utf-8;"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="partner-directory-"+scope+"-"+date.replace(/[^0-9-]/g,"-")+".csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 
 
@@ -301,7 +300,7 @@ function timelineCard(x,latest=false){
 }
 function openPartnerHistory(r){
  const dialog=$("partnerhistorydialog"),host=$("partnerhistorybody");
- $("historypartner-title").textContent=displayName(r.name);$("historypartner-meta").textContent=[r.level?"Level "+levelLabel(r):null,r.lp?"LP: "+r.lp:null,r.rm?"RM: "+r.rm:null].filter(Boolean).join(" · ");
+ $("historypartner-title").textContent=partnerLabel(r);$("historypartner-meta").textContent=[r.level?"Level "+levelLabel(r):null,r.lp?"LP: "+r.lp:null,r.rm?"RM: "+r.rm:null].filter(Boolean).join(" · ");
  host.replaceChildren();if(!dialog.open)dialog.showModal();
  const productionSummary=el("div","","history-count");host.append(productionSummary);
  const productionFields="agent_name,powerbi_last_seen_at,total_leads_past_year,closes_past_year,latest_lead_date,latest_close_date";
@@ -374,13 +373,16 @@ function render(){
  $("resultcount").textContent=filtered.length+" of "+scoped.length+(archived?" archived":"");
  $("exportcsv").disabled=!liveReady||filtered.length===0;$("exportcsv").textContent="Export CSV ("+filtered.length+")";
  $("cards").replaceChildren(...filtered.map(r=>{
-  const card=el("article"),phone=phoneParts(r.phone),email=displayEmail(r.email),name=displayName(r.name);
+  const card=el("article"),phone=phoneParts(r.phone),email=displayEmail(r.email),name=partnerLabel(r);
   const identityCell=el("div","","partner-cell"),avatar=el("span",name.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0].toUpperCase()).join(""),"avatar");
   avatar.setAttribute("aria-hidden","true");
   const partner=el("div","","partner-name"),heading=el("h2",name);
   if(r._conflict){const flag=el("span","⚠","identity-flag");flag.title=r._issue+" — review in Manage Assignments";flag.setAttribute("role","img");flag.setAttribute("aria-label",flag.title);heading.append(flag);}
   const toggle=btn("History",()=>openPartnerHistory(r));toggle.className="history-toggle";toggle.setAttribute("aria-haspopup","dialog");toggle.setAttribute("aria-controls","partnerhistorydialog");toggle.setAttribute("aria-label","Relationship history for "+name);
-  partner.append(heading,toggle);identityCell.append(avatar,partner);
+  partner.append(heading);
+  if(r._profile?.brokerage)partner.append(el("small",r._profile.brokerage));
+  if(r._profile?.lp_outreach_status==="nurture")partner.append(el("span","Nurture","badge"));
+  partner.append(toggle);identityCell.append(avatar,partner);
   const tier=el("div","","meta tier");tier.dataset.level=isChannel(r)?"Channel":isBuilder(r)?"Builder":r.level;tier.append(el("span",levelLabel(r),"badge"));tier.setAttribute("aria-label","Level "+levelLabel(r));if(!r.level&&r._lastLevel&&!isBuilder(r))tier.title="Not on the latest Power BI report · last known level "+r._lastLevel;if(isChannel(r))tier.title="Channel · 10+ closings in the rolling 12 months";if(isBuilder(r))tier.title=[tier.title,r._builderCompany||"Builder relationship","Shared level "+r.level].filter(Boolean).join(" · ");
   card.append(identityCell,tier,el("div",r.lp,"meta lp"),(()=>{const c=el("div",r.rm||"Unassigned","meta rm");if(r._reactivation){c.append(el("span","Reactivation","badge reactivation"));c.title="Reactivation"+(r._reactivation.previous_lp?" · previously "+r._reactivation.previous_lp+"'s":"")+(r._reactivation.reassigned_at?" · moved "+new Date(r._reactivation.reassigned_at).toLocaleDateString():"")}return c})(),phone.display?(phone.tel?link(phone.display,"tel:"+phone.tel,"contact phone"):el("span",phone.display,"contact phone")):el("span","No phone","contact phone missing"),email?link(email,"mailto:"+email,"contact email"):el("span","No email","contact email missing"));
   if(editing&&liveReady){const actions=el("div","","actions");actions.append(btn("Edit",()=>openEdit(r)));card.append(actions);}
