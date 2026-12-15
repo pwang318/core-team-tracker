@@ -118,7 +118,7 @@ async function nav(page, route) {
   }
 }
 async function noHorizontalOverflow(page) {
-  const w = await page.evaluate(() => { const v = document.querySelector('.view.active'); return v ? { sw: v.scrollWidth, cw: v.clientWidth, vw: document.documentElement.clientWidth, pageWidth: document.documentElement.scrollWidth } : null; });
+  const w = await page.evaluate(() => { const v = document.querySelector('.view.active'); if(!v)return null; const vw=document.documentElement.clientWidth, pageWidth=document.documentElement.scrollWidth; const detail=pageWidth>vw+2?[...v.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right>vw+2&&e.getBoundingClientRect().width>0).filter(e=>!e.closest('#lpsc-table-wrap,#lpsc-daily-content,.cx-scroll,.ct-comkt-scroll')).slice(0,8).map(e=>({element:e.tagName,id:e.id,cls:typeof e.className==='string'?e.className:'',right:Math.round(e.getBoundingClientRect().right)})):[];return {view:v.id,sw:v.scrollWidth,cw:v.clientWidth,vw,pageWidth,detail}; });
   assert.ok(w && w.sw <= w.vw + 2 && w.pageWidth <= w.vw + 2, 'horizontal overflow: ' + JSON.stringify(w));
 }
 async function openTask(page, id) {

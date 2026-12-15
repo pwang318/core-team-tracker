@@ -28,3 +28,17 @@
   #view-scorecards #lpsc-edit-body { padding:9px!important; }
   #view-scorecards .lpsc-mobile-metric { padding:10px; }
 }
+@media (max-width:620px) {
+  /* A canvas starts with an intrinsic 300px width before Chart.js loads.
+     Constrain it to its card even when the chart library is delayed/offline. */
+  #view-scorecards #lpsc-charts,
+  #view-scorecards #lpsc-charts > div,
+  #view-scorecards #lpsc-charts > div > div { min-width:0; max-width:100%; box-sizing:border-box; }
+  #view-scorecards #lpsc-charts canvas { display:block; max-width:100%!important; }
+  #view-scorecards #lpsc-tabs { min-width:0; max-width:100%; }
+  #view-scorecards #lpsc-from, #view-scorecards #lpsc-to { min-width:0; max-width:100%; box-sizing:border-box; font-size:16px!important; }
+  #view-scorecards #lpsc-summary { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+  #view-scorecards #lpsc-summary > div { min-width:0; overflow-wrap:anywhere; }
+  #view-scorecards #lpsc-edit-wrap > div:first-child > div { flex-wrap:wrap; min-width:0; max-width:100%; }
+  #view-scorecards #lpsc-save-msg { min-width:0; overflow-wrap:anywhere; }
+}
