@@ -95,13 +95,16 @@
     var n = clean(name).toLowerCase();
     if (!n) return null;
     if (n.indexOf(',') > 0) { var parts = n.split(','); n = clean(parts[1]) + ' ' + clean(parts[0]); }
-    if (/^gavin( |$)/.test(n) || / ?dill$/.test(n) && /gavin/.test(n)) return 'Gavin';
-    if (/^karen( |$)/.test(n) || /de la riva$/.test(n)) return 'Karen';
-    if (/^osgood( |$)/.test(n) || /(^| )mcmahon$/.test(n)) return 'Osgood';
-    if (/^jordan( |$)/.test(n) && !/holibaugh/.test(n)) return 'Jordan';
-    if (/^said( |$)/.test(n) || /(^| )saleh$/.test(n)) return 'Said';
-    if (/^isaak( |$)/.test(n)) return 'Isaak';
-    return null;
+    // Exact, normalized roster aliases only. A shared first or last name is not ownership.
+    var roster = {
+      'gavin': 'Gavin', 'gavin dill': 'Gavin',
+      'karen': 'Karen', 'karen de la riva': 'Karen',
+      'osgood': 'Osgood', 'osgood mcmahon': 'Osgood',
+      'jordan': 'Jordan', 'jordan johnston': 'Jordan',
+      'said': 'Said', 'said saleh': 'Said',
+      'isaak': 'Isaak', 'isaak caldwell': 'Isaak'
+    };
+    return Object.prototype.hasOwnProperty.call(roster, n) ? roster[n] : null;
   }
   // The Funded Units report's "Buyers Agent Name" often holds the brokerage, not the person.
   function isBrokerageName(name) {

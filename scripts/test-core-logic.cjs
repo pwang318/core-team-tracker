@@ -42,6 +42,14 @@ t('LP name mapping never guesses', () => {
   assert.equal(L.lpShort('Jordan Holibaugh'), null, 'Realtor named Jordan is not the LP');
   assert.equal(L.lpShort('Jessica Deubner'), null, 'Loan Processor is not LP2');
   assert.equal(L.lpShort(''), null);
+  for (const [full, short] of [['Gavin Dill', 'Gavin'], ['Karen De La Riva', 'Karen'], ['Osgood Mcmahon', 'Osgood'], ['Jordan Johnston', 'Jordan'], ['Said Saleh', 'Said'], ['Isaak Caldwell', 'Isaak']]) {
+    assert.equal(L.lpShort(full.toUpperCase()), short);
+    assert.equal(L.lpShort(short), short);
+  }
+  assert.equal(L.lpShort('De La Riva,  Karen'), 'Karen');
+  for (const name of ['Karen Ree', 'Ree, Karen', 'Gavin Other', 'Someone Dill', 'Jordan Other', 'Said Other', 'Someone Saleh', 'Osgood Other', 'Someone Mcmahon', 'Isaak Other', 'constructor']) {
+    assert.equal(L.lpShort(name), null, name + ' must be routed to review, not assigned');
+  }
 });
 t('buyer agent placeholders', () => {
   for (const v of ['None None', 'N/A', 'NA', 'Jane Doe', '', null]) assert.equal(L.hasBuyerAgent(v), false, String(v));
