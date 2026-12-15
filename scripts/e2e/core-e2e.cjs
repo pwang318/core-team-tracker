@@ -408,7 +408,7 @@ const taskId = async (loan, type) => (await db('select id from core_tasks where 
         assert(await roster.locator('td[data-mobile-label]').count()>=24,'Every metric has a phone label');
         assert(await roster.evaluate(e=>e.scrollWidth<=e.clientWidth+2),'Roster cards fit without sideways scrolling');
         await roster.locator('[data-lp-open="Karen"]').tap();
-        await page.locator('#core-today .cx-head').waitFor();
+        await page.locator('#core-today .cx-head').first().waitFor();
         await noHorizontalOverflow(page);
         await page.locator('#core-today [data-lp-jump="core-scorecard-card"]').tap();
         const editor=page.locator('#view-scorecards.active .lpsc-mobile-cards');
