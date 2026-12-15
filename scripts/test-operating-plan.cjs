@@ -39,3 +39,15 @@ assert.equal(classified.unclassified.length,3);
 assert.equal(classified.coveredSources.length,7);
 assert.equal(L.velocifyFunnel(classified.relationship).leads,6);
 console.log('LP 2027 source classification and unique leads passed.');
+
+// The weighted LP snapshot uses the current calendar-year milestone, not the recurring
+// 2026 labels, and rolls over at Eastern midnight.
+const fs=require('node:fs'),vm=require('node:vm'),html=fs.readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
+const milestone=html.match(/function v72Milestone\(\)\{[^\n]+\}/)[0];
+for(const [iso,expectedA,expectedB] of [['2027-01-01T04:59:00Z',20,30],['2027-01-01T05:00:00Z',21,24],['2027-04-01T05:00:00Z',25,35]]){
+ const FixedDate=class extends Date{constructor(){super(iso)}};
+ const ctx={window:{CoreOperatingPlan:{portfolioTarget}},Intl,Date:FixedDate};
+ vm.createContext(ctx);vm.runInContext(milestone,ctx);
+ const target=ctx.v72Milestone();assert.equal(target.A,expectedA);assert.equal(target.B,expectedB);
+}
+console.log('LP weighted milestone rollover passed (Eastern time).');
