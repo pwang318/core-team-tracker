@@ -15063,7 +15063,7 @@ function v72DecodeRmPeople(notes){
 }
 function v72AmandaActivity(a){if(!a)return false;const type=String(a.act_type||''),notes=String(a.notes||'');if(/\[TXN_TRIGGER\]/i.test(notes))return false;if(V72_DIRECTOR_TYPES.includes(type))return false;if(v72key(a.agent_name)==='rm tracker')return false;return v72DecodeRmPeople(notes).includes('Amanda')}
 function v72TeamActivity(a){if(!a)return false;const type=String(a.act_type||''),notes=String(a.notes||'');if(/\[TXN_TRIGGER\]/i.test(notes)||V72_DIRECTOR_TYPES.includes(type)||v72key(a.agent_name)==='rm tracker')return false;return v72DecodeRmPeople(notes).some(x=>x==='Amanda'||x==='Nyny')}
-function v72Milestone(){const m=new Date().getMonth()+1;if(m<=9)return{label:'September 30 goal',Channel:2,A:14,B:21};if(m===10)return{label:'October 31 goal',Channel:2,A:16,B:24};if(m===11)return{label:'November 30 goal',Channel:3,A:18,B:27};return{label:'December 31 goal',Channel:4,A:20,B:30}}
+function v72Milestone(){const now=new Date(),day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(now),plan=window.CoreOperatingPlan?.portfolioTarget(day);if(plan)return plan;const m=Number(day.slice(5,7));if(m<=9)return{label:'September 30 goal',Channel:2,A:14,B:21};if(m===10)return{label:'October 31 goal',Channel:2,A:16,B:24};if(m===11)return{label:'November 30 goal',Channel:3,A:18,B:27};return{label:'December 31 goal',Channel:4,A:20,B:30}}
 async function ctGetAlignedPowerBiSummaryV72(force){
   if(!force&&V72_CACHE.data&&Date.now()-V72_CACHE.at<30000)return V72_CACHE.data;
   if(V72_CACHE.promise)return V72_CACHE.promise;
