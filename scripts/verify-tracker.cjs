@@ -175,3 +175,41 @@ if (errors.length) {
 } else {
   console.log(`Tracker static checks passed: ${checked} JavaScript blocks, ${ids.length} unique page IDs, core sections present.`);
 }
+
+// Regression: the UI's actual LP2 config and fallback metrics must agree, and
+// legacy counts must not be reclassified as received CCRs.
+const lpscBlock=html.slice(html.indexOf('const LPSC_TEAM_LPS='),html.indexOf('// ── RELATIONSHIP MANAGER TAB (Amanda)'));
+const lpscTotals=html.slice(html.indexOf('function lpscGetTotal('),html.indexOf('function lpscFmtRange('));
+const nodes=new Map(),node=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',innerHTML:'',style:{}});return nodes.get(id)};
+const ctx={document:{getElementById:node,querySelectorAll:()=>[]},setTimeout:()=>0,console};
+vm.createContext(ctx);
+vm.runInContext(lpscBlock+'\n'+lpscTotals,ctx);
+const ui=vm.runInContext('({map:LPSC_METRICS_MAP,team:lpscTeamGoals()})',ctx);
+const fallback=require('../core/core-logic.js');
+for(const lp of fallback.LPS){
+  assert.deepEqual(JSON.parse(JSON.stringify(ui.map[lp])),fallback.scorecardMetrics(lp));
+}
+assert.equal(ui.team.apps_1003,60);
+assert.equal(ui.team.pre_approvals,30);
+assert.equal(ui.team.contracts,20);
+assert.equal(ui.team.ccrs_received,5);
+vm.runInContext("lpscCurrentLP='Gavin';lpscEditData={referred_leads_Mon:9,past_client_talks_Mon:7};lpscRenderEditTable()",ctx);
+const editor=node('lpsc-edit-body').innerHTML;
+assert(editor.includes('Applications (1003s)')&&editor.includes('CCRs received')&&editor.includes('% Goal')&&editor.includes('Remaining'));
+assert(!editor.includes('data-key="referred_leads"')&&!editor.includes('data-key="past_client_talks"'));
+assert(!editor.includes('data-day="Sat"')&&!editor.includes('data-day="Sun"'));
+vm.runInContext("lpscEditInput({value:'2',getAttribute:a=>a==='data-key'?'ccrs_received':'Mon'})",ctx);
+assert.equal(node('lpsc-pct-ccrs_received').textContent,'200%');
+assert.equal(node('lpsc-remaining-ccrs_received').textContent,0);
+assert.equal(node('lpsc-mobile-total-ccrs_received').textContent,'2 / 1 · 200% · 0 left');
+assert.equal(vm.runInContext('lpscEditData.referred_leads_Mon',ctx),9);
+assert.equal(vm.runInContext('lpscEditData.past_client_talks_Mon',ctx),7);
+vm.runInContext("lpscEditInput({value:'',getAttribute:a=>a==='data-key'?'ccrs_received':'Mon'})",ctx);
+assert.equal(vm.runInContext("Object.hasOwn(lpscEditData,'ccrs_received_Mon')",ctx),false);
+vm.runInContext("lpscCurrentLP='Isaak';lpscEditData={};lpscRenderEditTable()",ctx);
+assert(node('lpsc-edit-body').innerHTML.includes('data-day="Sat"'));
+assert(node('lpsc-edit-body').innerHTML.includes('data-key="realtor_calls"'));
+assert(!node('lpsc-edit-body').innerHTML.includes('data-key="ccrs_received"'));
+vm.runInContext("lpscCurrentLP='Gavin';lpscEditData={apps_1003_Sat:2};lpscRenderEditTable()",ctx);
+assert(node('lpsc-edit-body').innerHTML.includes('data-day="Sat"'));
+console.log('LP2 scorecard UI goal, progress, data retention, role and historical-weekend tests passed.');

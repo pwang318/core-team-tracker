@@ -275,10 +275,15 @@ t('A delivered text carries into the new weekly task without creating a second c
   assert.equal(L.daySummary([old,fresh],'2026-12-01').remaining.length,1);
   assert.match(L.outcomeLabel(old,'2026-11-25'),/Update text sent/);
 });
-t('Scorecard summary uses the existing metrics, goals and totals', () => {
-  const s = L.scorecardSummary('Gavin', { past_client_talks_Mon: 3, past_client_talks_Tue: 2, apps_1003_Wed: 4, contracts_Fri: 1 });
-  assert.equal(s.goal, 32); assert.equal(s.total, 10); assert.equal(s.pct, 31);
-  assert.deepEqual(s.rows.map(r => r.key), ['past_client_talks', 'apps_1003', 'pre_approvals', 'contracts']);
+t('LP2 scorecard includes four updated weekly goals; Isaak stays LP1', () => {
+  for (const lp of L.LP2S) {
+    const s = L.scorecardSummary(lp, { past_client_talks_Mon: 3, referred_leads_Mon: 10, apps_1003_Wed: 4, contracts_Fri: 1, ccrs_received_Tue: 1 });
+    assert.equal(s.goal, 21); assert.equal(s.total, 6); assert.equal(s.pct, 29);
+    assert.deepEqual(s.rows.map(r => r.key), ['apps_1003', 'pre_approvals', 'contracts', 'ccrs_received']);
+    assert.deepEqual(s.rows.map(r => r.goal), [10, 6, 4, 1]);
+    assert.equal(s.rows[3].total, 1);
+    assert.equal(L.scorecardSummary(lp, {referred_leads_Mon: 2, past_client_talks_Mon: 1}).total, 0);
+  }
   const live = L.scorecardSummary('Gavin', { x_Mon: 2 }, [{ key: 'x', label: 'X', goal: 4 }]);
   assert.equal(live.pct, 50, 'live tracker metrics take precedence');
   assert.equal(L.scorecardSummary('Isaak', {}).goal, 120);

@@ -648,7 +648,7 @@
     days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
     lp1: [{ key: 'apps_1003', label: "1003's", goal: 10 }, { key: 'realtor_calls', label: 'Realtor calls', goal: 100 }, { key: 'meetings', label: 'Realtor meetings scheduled', goal: 10 }],
     // Fallback only: the browser uses the tracker's live LPSC_METRICS_MAP when it is present.
-    lp2: [{ key: 'past_client_talks', label: "Meaningful past-client talk-to's", goal: 10 }, { key: 'apps_1003', label: "1003's", goal: 13 }, { key: 'pre_approvals', label: 'Pre-approvals', goal: 6 }, { key: 'contracts', label: 'Contracts', goal: 3 }]
+    lp2: [{ key: 'apps_1003', label: 'Applications (1003s)', goal: 10 }, { key: 'pre_approvals', label: 'Pre-approvals', goal: 6 }, { key: 'contracts', label: 'Contracts', goal: 4 }, { key: 'ccrs_received', label: 'CCRs received', goal: 1 }]
   };
   function scorecardMetrics(lp) { return lp === 'Isaak' ? SCORECARD.lp1 : SCORECARD.lp2; }
   function weekMonday(iso) { var d = dow(iso); return addDays(iso, d === 0 ? -6 : 1 - d); }

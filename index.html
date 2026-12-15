@@ -928,7 +928,7 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
  .lpsc-mobile-cards{display:grid;gap:12px}
  .lpsc-mobile-metric{border:1px solid #d5e0e8;border-radius:12px;padding:12px;background:#fff}
  .lpsc-mobile-metric-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px;color:#16344d;font-size:14px}
- .lpsc-mobile-metric-head span{white-space:nowrap;font-weight:800}
+ .lpsc-mobile-metric-head span{text-align:right;font-weight:800}
  .lpsc-mobile-days{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
  .lpsc-mobile-days label{display:flex;flex-direction:column;gap:4px;text-align:center;color:#52677c;font-size:11px}
  .lpsc-mobile-days input{width:100%;min-width:0;min-height:42px;padding:5px;text-align:center;border:1px solid #cbdbe5;border-radius:9px;font:inherit;font-size:16px;color:#102b46;background:white}
@@ -5080,11 +5080,6 @@ function buildSnapshot(){
     var leadsW=lpLeadsWTD[lp]||0;
     var leadsT=lpLeadsToday[lp]||0;
     var scData=snapScData[lp]||{};
-    var rltrTalks=scTotal(scData,'rltr_talks');
-    var referredLeads=scTotal(scData,'referred_leads');
-    var apps=scTotal(scData,'apps_1003');
-    var preApps=scTotal(scData,'pre_approvals');
-    var contracts=scTotal(scData,'contracts');
     var missedLastWeek=getLpMissedLastWeek(lp).filter(function(a){return isActive(a);}).length;
     var status,sc;
     if(called>=target){status='Week complete!';sc='#3E8E5A';}
@@ -5104,7 +5099,7 @@ function buildSnapshot(){
     h+='</div>';
     h+='<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">';
     h+='<div style="flex:1;min-width:120px"><div style="height:3px;background:rgba(0,0,0,.07);border-radius:2px;overflow:hidden"><div style="height:100%;width:'+barW+'%;background:'+lpColor+'"></div></div></div>';
-    var mets=[['Talk\'s',rltrTalks,10],['Leads',referredLeads,16],['1003\'s',apps,13],['Pre-apps',preApps,6],['Contracts',contracts,3]];
+    var mets=LPSC_METRICS_MAP._lp2.map(function(m){return [m.label,scTotal(scData,m.key),m.goal];});
     mets.forEach(function(m){
       var mc=m[1]>=m[2]?'#3E8E5A':m[1]>0?'#B8842B':'var(--text-3)';
       h+='<div style="text-align:center;min-width:44px"><div style="font-size:12px;font-weight:600;color:'+mc+';font-family:\'Geist\',\'Inter\',sans-serif">'+m[1]+'<span style="font-size:9px;color:var(--text-3);">/'+m[2]+'</span></div><div style="font-size:8px;color:var(--text-3);text-transform:uppercase">'+m[0]+'</div></div>';
@@ -6621,15 +6616,16 @@ function lpscRenderTeamTotals(){
     rows=rows.filter(function(r){return r.week_key>=monthStart;});
   }
 
-  var TEAM_WEEKLY_GOALS={past_client_talks:50,referred_leads:80,apps_1003:50,pre_approvals:25,contracts:14};
+  var TEAM_WEEKLY_GOALS=lpscTeamGoals();
 
   var cardsHtml="";
   metrics.forEach(function(m){
     var total=0;
+    var eligible=rows.filter(function(r){return (LPSC_METRICS_MAP[r.person]||[]).some(function(x){return x.key===m.key;});});
     if(period==="daily"){
-      rows.forEach(function(r){total+=parseInt((r.data||{})[m.key+"_"+todayDayName]||0)||0;});
+      eligible.forEach(function(r){total+=parseInt((r.data||{})[m.key+"_"+todayDayName]||0)||0;});
     }else{
-      rows.forEach(function(r){total+=lpscGetTotal(m.key,r.data);});
+      eligible.forEach(function(r){total+=lpscGetTotal(m.key,r.data);});
     }
     var weeklyTeamGoal=TEAM_WEEKLY_GOALS[m.key]!==undefined?TEAM_WEEKLY_GOALS[m.key]:(m.goal*LPSC_TEAM_LPS.length);
     var teamGoal=period==="daily"?Math.round(weeklyTeamGoal/5):
@@ -6665,13 +6661,35 @@ const LPSC_METRICS_MAP={
   ],
   _lp2:[
     
-    {key:"referred_leads",label:"Referred leads",goal:16},
-    {key:"apps_1003",label:"1003's",goal:13},
+    {key:"apps_1003",label:"Applications (1003s)",goal:10},
     {key:"pre_approvals",label:"Pre-approvals",goal:6},
-    {key:"contracts",label:"Contracts",goal:3}
+    {key:"contracts",label:"Contracts",goal:4},
+    {key:"ccrs_received",label:"CCRs received",goal:1}
   ]
 };
 ["Gavin","Osgood","Karen","Said","Jordan"].forEach(function(n){LPSC_METRICS_MAP[n]=LPSC_METRICS_MAP._lp2;});
+function lpscTeamGoals(){
+  var goals={};
+  LPSC_TEAM_LPS.forEach(function(lp){
+    LPSC_METRICS_MAP[lp].forEach(function(m){goals[m.key]=(goals[m.key]||0)+m.goal;});
+  });
+  return goals;
+}
+function lpscEditDays(lp,data){
+  // LP2 tracks Mon–Fri; historical weekend counts stay visible and are not discarded.
+  if(lp==="Isaak")return LPSC_DAYS;
+  var hasWeekend=LPSC_METRICS_MAP[lp].some(function(m){
+    return ["Sat","Sun"].some(function(day){return data[m.key+"_"+day]!==undefined&&data[m.key+"_"+day]!=="";});
+  });
+  return hasWeekend?LPSC_DAYS:LPSC_DAYS.slice(0,5);
+}
+function lpscMetricProgress(total,goal){
+  return {pct:Math.round(total/goal*100),remaining:Math.max(0,goal-total)};
+}
+function lpscMobileProgress(total,goal,isLp2){
+  var p=lpscMetricProgress(total,goal);
+  return total+" / "+goal+(isLp2?" · "+p.pct+"% · "+p.remaining+" left":"");
+}
 
 const LPSC_AMANDA_GOALS=[
   {key:"New Realtor Meeting",label:"New partner meetings",goal:3,monthlyGoal:10},
@@ -6753,58 +6771,53 @@ async function lpscLoadEditWeek(){
 }
 
 function lpscRenderEditTable(){
-  var metrics=LPSC_METRICS_MAP[lpscCurrentLP];
+  var metrics=LPSC_METRICS_MAP[lpscCurrentLP],isLp2=lpscCurrentLP!=="Isaak",days=lpscEditDays(lpscCurrentLP,lpscEditData);
   var body=document.getElementById("lpsc-edit-body");
   var html='<table style="width:100%;border-collapse:collapse"><thead><tr>'
     +'<th style="text-align:left;padding:8px 10px;font-size:11px;color:#888;font-weight:600">Metric</th>';
-  LPSC_DAYS.forEach(function(d){html+='<th style="text-align:center;padding:8px 10px;font-size:11px;color:#888;font-weight:600">'+d+'</th>';});
-  html+='<th style="text-align:center;padding:8px 10px;font-size:11px;color:#888;font-weight:600">Total</th></tr></thead><tbody>';
+  if(isLp2)html+='<th style="text-align:center;padding:8px 6px;font-size:11px;color:#888;font-weight:600">Goal</th>';
+  days.forEach(function(d){html+='<th style="text-align:center;padding:8px 10px;font-size:11px;color:#888;font-weight:600">'+d+'</th>';});
+  html+='<th style="text-align:center;padding:8px 10px;font-size:11px;color:#888;font-weight:600">Total</th>'+(isLp2?'<th style="text-align:center;padding:8px 6px;font-size:11px;color:#888">% Goal</th><th style="text-align:center;padding:8px 6px;font-size:11px;color:#888">Remaining</th>':'')+'</tr></thead><tbody>';
   metrics.forEach(function(m){
     var total=lpscGetTotal(m.key,lpscEditData);
     html+='<tr><td style="padding:8px 10px;font-size:13px;font-weight:500;border-bottom:1px solid #f0f2f8">'+m.label+'</td>';
-    LPSC_DAYS.forEach(function(day){
+    if(isLp2)html+='<td style="text-align:center;background:#eef2f8">'+m.goal+'</td>';
+    days.forEach(function(day){
       var v=lpscEditData[m.key+"_"+day]??"";
-      html+='<td style="padding:6px 8px;border-bottom:1px solid #f0f2f8;text-align:center"><input type="number" min="0" value="'+v+'" data-key="'+m.key+'" data-day="'+day+'" oninput="lpscEditInput(this)" style="width:48px;padding:6px;text-align:center;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:inherit"></td>';
+      html+='<td style="padding:6px 8px;border-bottom:1px solid #f0f2f8;text-align:center"><input aria-label="'+m.label+' '+day+'" type="number" min="0" value="'+v+'" data-key="'+m.key+'" data-day="'+day+'" oninput="lpscEditInput(this)" style="width:48px;padding:6px;text-align:center;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:inherit"></td>';
     });
-    html+='<td id="lpsc-edit-total-'+m.key+'" style="padding:8px 10px;text-align:center;font-size:13px;font-weight:700;border-bottom:1px solid #f0f2f8">'+total+' <span style="font-size:10px;color:#aaa">/'+m.goal+'</span></td></tr>';
+    html+='<td id="lpsc-edit-total-'+m.key+'" style="padding:8px 10px;text-align:center;font-size:13px;font-weight:700;border-bottom:1px solid #f0f2f8">'+total+(isLp2?'':' <span style="font-size:10px;color:#aaa">/'+m.goal+'</span>')+'</td>';
+    if(isLp2){var p=lpscMetricProgress(total,m.goal);html+='<td id="lpsc-pct-'+m.key+'" style="text-align:center">'+p.pct+'%</td><td id="lpsc-remaining-'+m.key+'" style="text-align:center">'+p.remaining+'</td>';}
+    html+='</tr>';
   });
   // TOTAL row across all metrics
   var goalSum=metrics.reduce(function(s,m){return s+m.goal;},0);
   html+='<tr style="background:#f8fafc"><td style="padding:9px 10px;font-size:13px;font-weight:800;border-top:2px solid #1F4E79">TOTAL</td>';
-  LPSC_DAYS.forEach(function(day){
+  if(isLp2)html+='<td style="text-align:center;font-weight:700">'+goalSum+'</td>';
+  days.forEach(function(day){
     var dayTot=metrics.reduce(function(s,m){return s+(parseInt(lpscEditData[m.key+"_"+day]||0)||0);},0);
     html+='<td style="padding:9px 8px;text-align:center;font-size:12px;font-weight:700;border-top:2px solid #1F4E79;color:#475569">'+(dayTot||"")+'</td>';
   });
-  html+='<td id="lpsc-edit-grandtotal" style="padding:9px 10px;text-align:center;border-top:2px solid #1F4E79">'+lpscEditTotalCell(goalSum)+'</td></tr>';
+  html+='<td id="lpsc-edit-grandtotal" style="padding:9px 10px;text-align:center;border-top:2px solid #1F4E79">'+lpscEditTotalCell(goalSum)+'</td>'+(isLp2?'<td colspan="2"></td>':'')+'</tr>';
   html+="</tbody></table>";
 
   // Mobile view uses the SAME inputs, data keys and save handler as the desktop table.
   var mobile='<div class="lpsc-mobile-cards">';
   metrics.forEach(function(m){
     var total=lpscGetTotal(m.key,lpscEditData);
-    mobile+='<div class="lpsc-mobile-metric"><div class="lpsc-mobile-metric-head"><strong>'+m.label+'</strong><span id="lpsc-mobile-total-'+m.key+'">'+total+' / '+m.goal+'</span></div><div class="lpsc-mobile-days">';
-    LPSC_DAYS.forEach(function(day){
+    mobile+='<div class="lpsc-mobile-metric"><div class="lpsc-mobile-metric-head"><strong>'+m.label+'</strong><span id="lpsc-mobile-total-'+m.key+'">'+lpscMobileProgress(total,m.goal,isLp2)+'</span></div><div class="lpsc-mobile-days">';
+    days.forEach(function(day){
       var val=lpscEditData[m.key+'_'+day];
       mobile+='<label><span>'+day+'</span><input aria-label="'+m.label+' '+day+'" type="number" min="0" inputmode="numeric" value="'+(val===undefined||val===null?'':val)+'" data-key="'+m.key+'" data-day="'+day+'" oninput="lpscMobileEditInput(this)"></label>';
     });
     mobile+='</div></div>';
   });
   mobile+='</div>';
-  body.innerHTML='<div class="lpsc-desktop-editor">'+html+'</div>'+mobile;
+  body.innerHTML='<div class="lpsc-desktop-editor">'+html+'</div>'+mobile+(isLp2?'<p style="font-size:12px;color:#52677c;margin-top:10px">Weekly goals are per Loan Partner. CCRs are actual current-client referrals received, not referrals requested.</p>':'');
 
 }
 
-function lpscMobileEditInput(input){
-  var key=input.getAttribute('data-key'),day=input.getAttribute('data-day');
-  var field=key+'_'+day;
-  if(input.value==='')delete lpscEditData[field]; else lpscEditData[field]=Math.max(0,Number(input.value)||0);
-  var metric=(LPSC_METRICS_MAP[lpscCurrentLP]||[]).find(function(m){return m.key===key});
-  var total=lpscGetTotal(key,lpscEditData);
-  var el=document.getElementById('lpsc-mobile-total-'+key);
-  if(el)el.textContent=total+' / '+(metric?metric.goal:0);
-  var msg=document.getElementById('lpsc-save-msg');if(msg)msg.textContent='Unsaved changes';
-}
-
+function lpscMobileEditInput(input){lpscEditInput(input);}
 function lpscEditTotalCell(goalSum){
   var metrics=LPSC_METRICS_MAP[lpscCurrentLP];
   var tot=metrics.reduce(function(s,m){return s+lpscGetTotal(m.key,lpscEditData);},0);
@@ -6818,18 +6831,27 @@ function lpscEditTotalCell(goalSum){
 }
 
 function lpscEditInput(inp){
-  var key=inp.getAttribute("data-key"),day=inp.getAttribute("data-day");
-  var v=inp.value.trim();
-  lpscEditData[key+"_"+day]=v===""?0:(parseInt(v)||0);
-  var metrics=LPSC_METRICS_MAP[lpscCurrentLP];
-  var m=metrics.filter(function(x){return x.key===key;})[0];
+  var key=inp.getAttribute("data-key"),day=inp.getAttribute("data-day"),field=key+"_"+day;
+  var v=inp.value.trim(),isLp2=lpscCurrentLP!=="Isaak";
+  if(v==="")delete lpscEditData[field];else lpscEditData[field]=Math.max(0,parseInt(v,10)||0);
+  var metrics=LPSC_METRICS_MAP[lpscCurrentLP],m=metrics.find(function(x){return x.key===key;});
   if(m){
-    var total=lpscGetTotal(key,lpscEditData);
-    document.getElementById("lpsc-edit-total-"+key).innerHTML=total+' <span style="font-size:10px;color:#aaa">/'+m.goal+'</span>';
+    var total=lpscGetTotal(key,lpscEditData),p=lpscMetricProgress(total,m.goal);
+    var el=document.getElementById("lpsc-edit-total-"+key);
+    if(el)el.innerHTML=total+(isLp2?"":' <span style="font-size:10px;color:#aaa">/'+m.goal+'</span>');
+    var mobile=document.getElementById("lpsc-mobile-total-"+key);if(mobile)mobile.textContent=lpscMobileProgress(total,m.goal,isLp2);
+    var pct=document.getElementById("lpsc-pct-"+key);if(pct)pct.textContent=p.pct+"%";
+    var rem=document.getElementById("lpsc-remaining-"+key);if(rem)rem.textContent=p.remaining;
+    document.querySelectorAll('#lpsc-edit-body input[data-key="'+key+'"][data-day="'+day+'"]').forEach(function(other){if(other!==inp)other.value=v===""?"":lpscEditData[field];});
   }
-  // refresh the TOTAL row (grand total + per-day column totals)
   var gt=document.getElementById("lpsc-edit-grandtotal");
-  if(gt){var goalSum=metrics.reduce(function(s,x){return s+x.goal;},0);gt.innerHTML=lpscEditTotalCell(goalSum);}
+  if(gt)gt.innerHTML=lpscEditTotalCell(metrics.reduce(function(s,x){return s+x.goal;},0));
+  var cols=document.querySelectorAll("#lpsc-edit-body .lpsc-desktop-editor tbody tr:last-child td");
+  var renderedDays=Array.from(document.querySelectorAll("#lpsc-edit-body .lpsc-desktop-editor tbody tr:first-child input")).map(function(x){return x.dataset.day;});
+  renderedDays.forEach(function(d,i){
+    if(cols[i+(isLp2?2:1)])cols[i+(isLp2?2:1)].textContent=metrics.reduce(function(sum,x){return sum+(parseInt(lpscEditData[x.key+"_"+d],10)||0);},0)||"";
+  });
+  var msg=document.getElementById("lpsc-save-msg");if(msg)msg.textContent="Unsaved changes";
 }
 
 async function lpscSaveEdit(){
@@ -7198,7 +7220,7 @@ async function lpscLoad(){
       return;
     }
 
-    summaryEl.innerHTML="";
+    summaryEl.innerHTML=lpscCurrentLP==="Isaak"?"":'<div style="grid-column:1/-1;color:#52677c;font-size:12px">History is shown against the current LP2 targets. Earlier entries are retained.</div>';
     metrics.forEach(function(m){
       var grandTotal=rows.reduce(function(s,r){return s+lpscGetTotal(m.key,r.data);},0);
       var avgPerWeek=Math.round(grandTotal/rows.length);
@@ -12219,9 +12241,9 @@ function openOperatingStandardView(btn){
     try{return await sbFetch('GET','lp_scorecards?person=eq.'+encodeURIComponent(person)+'&week_key=gte.'+y+'&select=person,week_key,data&order=week_key.asc&limit=5000')}catch(e){console.warn(e);return []}
   }
   function aggregate(rows){
-    let leads=0,apps=0,pre=0,contracts=0,funded=0,hasFunded=false;
-    (rows||[]).forEach(r=>{const d=r.data||{};leads+=total(d,'referred_leads');apps+=total(d,'apps_1003');pre+=total(d,'pre_approvals');contracts+=total(d,'contracts');['funded_units','funded','fundings','closings'].forEach(k=>{if(Object.keys(d).some(x=>x===k||x.startsWith(k+'_'))){hasFunded=true;funded+=total(d,k)}})});
-    return {leads,apps,pre,contracts,funded,hasFunded}
+    let leads=0,apps=0,pre=0,contracts=0,ccrs=0,funded=0,hasFunded=false;
+    (rows||[]).forEach(r=>{const d=r.data||{};leads+=total(d,'referred_leads');apps+=total(d,'apps_1003');pre+=total(d,'pre_approvals');contracts+=total(d,'contracts');ccrs+=total(d,'ccrs_received');['funded_units','funded','fundings','closings'].forEach(k=>{if(Object.keys(d).some(x=>x===k||x.startsWith(k+'_'))){hasFunded=true;funded+=total(d,k)}})});
+    return {leads,apps,pre,contracts,ccrs,funded,hasFunded}
   }
   const rate=(a,b)=>b?Math.round(a/b*100):null;
   function gate(label,val,target){const cls=statusClass(val,target),shown=val===null?'—':val+'%';return '<div class="ct-mini-gate '+cls+'"><b>'+shown+'</b><span>'+label+' · target '+target+'%</span></div>'}
@@ -12285,7 +12307,7 @@ function openOperatingStandardView(btn){
     const role=document.getElementById('lp-v2-role-pill');if(role)role.textContent=lp==='Isaak'?'LP1 · Conversion + front-end support':'LP2 · Client + transaction execution';
     const metrics=lp==='Isaak'
       ?[['1003s',w.apps],['Pre-approvals',w.pre],['Contracts',w.contracts],['Referred leads',w.leads]]
-      :[['Referred leads',w.leads],['1003s',w.apps],['Pre-approvals',w.pre],['Contracts',w.contracts]];
+      :[['Applications (1003s)',w.apps],['Pre-approvals',w.pre],['Contracts',w.contracts],['CCRs received',w.ccrs]];
 
     const funnel=await ctLpVelocifyFunnel(lp);
     const conversionHtml=funnel.ok
@@ -12633,17 +12655,17 @@ window.ctDownloadIncomeWorksheet = function(){
 'use strict';
 const CT_LPS=['Gavin','Karen','Osgood','Jordan','Said','Isaak'];
 const CT_LP2=['Gavin','Karen','Osgood','Jordan','Said'];
-const TEAM_GOALS={past_client_talks:50,referred_leads:80,apps_1003:50,pre_approvals:25,contracts:14};
+const TEAM_GOALS=lpscTeamGoals();
 const METRICS=[
  
- {key:'referred_leads',label:'Referred leads',scope:'LP2',source:'LP scorecard + Velocify cross-check'},
- {key:'apps_1003',label:'1003s',scope:'TEAM',source:'LP scorecard'},
- {key:'pre_approvals',label:'Pre-approvals',scope:'TEAM',source:'LP scorecard'},
- {key:'contracts',label:'Contracts',scope:'TEAM',source:'LP scorecard'}
+ {key:'apps_1003',label:'Applications (1003s)',scope:'TEAM',source:'LP scorecard'},
+ {key:'pre_approvals',label:'Pre-approvals',scope:'LP2',source:'LP scorecard'},
+ {key:'contracts',label:'Contracts',scope:'LP2',source:'LP scorecard'},
+ {key:'ccrs_received',label:'CCRs received',scope:'LP2',source:'Actual current-client referrals received · LP scorecard'}
 ];
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const weekKey=()=>typeof getWeekKey==='function'?getWeekKey(new Date()):(new Date().toISOString().slice(0,10));
-const total=(d,k)=>{let n=0;Object.keys(d||{}).forEach(x=>{if(x===k||x.startsWith(k+'_'))n+=Number(d[x]||0)||0});return n};
+const total=(d,k)=>lpscGetTotal(k,d);
 const pct=(a,b)=>b?Math.round(Number(a||0)/Number(b)*100):null;
 const ytd=()=>new Date().getFullYear()+'-01-01';
 const lpName=v=>{const s=String(v||'').toLowerCase();if(s.includes('gavin'))return'Gavin';if(s.includes('karen'))return'Karen';if(s.includes('osgood'))return'Osgood';if(s.includes('jordan'))return'Jordan';if(s.includes('said'))return'Said';if(s.includes('isaak')||s.includes('isaac'))return'Isaak';return''};
@@ -12690,8 +12712,6 @@ async function refreshDataFresh(){if(!ensureFreshBlock())return;await renderFres
 const oldHub=window.lpv3OpenDataHub;if(typeof oldHub==='function'&&!oldHub.__ctFinal){const w=function(){const r=oldHub.apply(this,arguments);setTimeout(refreshDataFresh,40);return r};w.__ctFinal=true;window.lpv3OpenDataHub=w}
 // Refresh source health after successful manual uploads without introducing background timers.
 ['handleUpload','loadVelocifyLeadsCsv','lpV1SaveTuesdayUpload'].forEach(name=>{const fn=window[name];if(typeof fn==='function'&&!fn.__ctFreshWrap){const w=function(){const r=fn.apply(this,arguments);Promise.resolve(r).finally(()=>setTimeout(refreshDataFresh,300));return r};w.__ctFreshWrap=true;window[name]=w}});
-// Ensure current LP2 scorecard labels use the playbook standard from this week forward.
-try{if(typeof LPSC_METRICS_MAP!=='undefined'){const m=LPSC_METRICS_MAP._lp2&&LPSC_METRICS_MAP._lp2[0];if(m){m.key='past_client_talks';m.label='Meaningful past-client talk-to\'s';m.goal=10}CT_LP2.forEach(n=>{if(LPSC_METRICS_MAP[n])LPSC_METRICS_MAP[n]=LPSC_METRICS_MAP._lp2})}}catch(e){}
 // Retire the old generic LP Realtor-call rotation. The placeholder DOM remains only so legacy shared functions cannot throw, but no rotation/carryover work is calculated or surfaced.
 try{window.getLpIncompleteFromLastWeek=function(){return 0};window.getLpMissedLastWeek=function(){return[]};window.getRotation=function(){return[]};window.renderCarryoverAlerts=function(){};window.renderTeamStreak=function(){};window.renderNoteQuality=function(){};window.callNextAgent=function(){if(typeof ctShowToast==='function')ctShowToast('LP Realtor outreach now comes from active-contract Tuesday work.')} }catch(e){}
 const boot=()=>{const snap=document.getElementById('view-snapshot');if(snap&&snap.classList.contains('active'))renderSnapshot(false);const hub=document.getElementById('view-data-hub');if(hub&&hub.classList.contains('active'))refreshDataFresh()};
@@ -13465,7 +13485,7 @@ window.pmOpenLpDetail=function(lp){
   title.textContent=lp+' · Current work';sub.textContent=(lp==='Isaak'?'LP1 · conversion and front-end support':'LP2 · client and transaction execution');
   const scoreLabel=function(v){return x.scoreEntered?v:'—'};
   const metrics='<div class="pm-detail-metrics"><div class="pm-detail-metric"><b>'+x.tueDone+' / '+x.tueAssigned+'</b><span>Tuesday complete</span></div><div class="pm-detail-metric"><b>'+x.tueOpen+'</b><span>Tuesday open</span></div><div class="pm-detail-metric"><b>'+x.stalled+'</b><span>Leads overdue</span></div><div class="pm-detail-metric"><b>'+scoreLabel(x.weekContracts)+'</b><span>Contracts this week</span></div></div>';
-  const score='<div class="pm-detail-section-title">Current-week scorecard</div><div class="pm-detail-metrics"><div class="pm-detail-metric"><b>'+scoreLabel(x.weekLeads)+'</b><span>Leads</span></div><div class="pm-detail-metric"><b>'+scoreLabel(x.weekApps)+'</b><span>1003s</span></div><div class="pm-detail-metric"><b>'+scoreLabel(x.weekPre)+'</b><span>Pre-approvals</span></div><div class="pm-detail-metric"><b>'+scoreLabel(x.weekContracts)+'</b><span>Contracts</span></div></div>';
+  const score='<div class="pm-detail-section-title">Current-week scorecard</div><div class="pm-detail-metrics"><div class="pm-detail-metric"><b>'+scoreLabel(lp==='Isaak'?x.weekLeads:x.weekCcrs)+'</b><span>'+(lp==='Isaak'?'Leads':'CCRs received')+'</span></div><div class="pm-detail-metric"><b>'+scoreLabel(x.weekApps)+'</b><span>1003s</span></div><div class="pm-detail-metric"><b>'+scoreLabel(x.weekPre)+'</b><span>Pre-approvals</span></div><div class="pm-detail-metric"><b>'+scoreLabel(x.weekContracts)+'</b><span>Contracts</span></div></div>';
   const missing=!x.scoreEntered?'<div class="pm-detail-alert"><b>Current-week scorecard missing.</b> No scorecard row is saved for this LP for the current week.</div>':'';
   const work='<div class="pm-detail-section-title">Work behind the label</div>'+(rows.length?rows.map(r=>'<div class="pm-detail-row" role="button" tabindex="0" onclick="pmOpenWorkItem(\''+esc(lp)+'\')" onkeydown="if(event.keyCode===13||event.keyCode===32){event.preventDefault();pmOpenWorkItem(\''+esc(lp)+'\')}"><div><div class="pm-detail-row-title">'+esc(r.title)+'</div><div class="pm-detail-row-sub">'+esc(r.secondary)+' · '+esc(r.role)+'</div></div><div><div class="pm-detail-reason">'+esc(r.label)+'</div><div class="pm-detail-row-sub">'+esc(r.status)+(r.milestone?' · '+esc(r.milestone):'')+'</div></div><div class="pm-detail-date">'+esc(r.date||'—')+'<div class="pm-detail-row-sub">'+esc(r.dateLabel||'')+'</div><span class="pm-detail-open-cue">Open '+esc(lp)+' work →</span></div></div>').join(''):'<div class="pm-empty">No current production exceptions for '+esc(lp)+'.</div>');
   body.innerHTML=metrics+missing+score+work;
@@ -13687,8 +13707,8 @@ state.coachingSource={velRows:velRows,scoreRows:scoreRows};
 const newBuildMarkup=pmNewBuildTrackingMarkup(buildReviewDue,buildReviewScheduled,builderDue,scheduledBuilders);
 state.rows=[];state.leadByKey={};open.forEach(x=>{const urgent=!!x.urgentType,label=x.urgentType==='past'?'Closing date passed · update open':x.urgentType==='soon'?'Closing within 7 days · update open':'Tuesday update open',closeDays=x.close?Math.ceil((new Date(x.close+'T12:00:00')-new Date())/86400000):999;state.rows.push({kind:urgent?'urgent':'tuesday',label,title:x.client||'Unnamed borrower',secondary:'Buyer agent: '+(x.agent||'Not listed')+(x.planWeek<monday()?' · Prior plan week of '+fmtDate(x.planWeek):''),lp:x.lp,role:'Active-contract Tuesday update',status:'Required update not completed',milestone:x.milestone||'',date:fmtDate(x.close),dateLabel:'Closing date',severity:urgent?'red':'yellow',action:x.urgentType==='past'?'Past closing date':x.urgentType==='soon'?'Closing within 7 days':'Tuesday update open',priority:closeDays})});builderDue.forEach(x=>state.rows.push({kind:'biweekly',label:'Biweekly builder check-in due',title:x.client||'Unnamed borrower',secondary:'Buyer agent: '+(x.agent||'Not listed'),lp:x.lp,role:'Builder relationship touch',status:x.milestoneChanged?'Milestone changed · review now':'14-day check-in due',milestone:x.milestone||'',date:fmtDate(x.builderDueDate),dateLabel:'Due date',severity:x.urgentType?'red':'yellow',action:x.urgentType==='past'?'Past closing date':x.urgentType==='soon'?'Closing within 7 days':'Check-in due',priority:x.close?Math.ceil((new Date(x.close+'T12:00:00')-new Date())/86400000):999}));scheduledBuilders.forEach(x=>state.rows.push({kind:'biweekly',label:'Biweekly builder check-in scheduled',title:x.client||'Unnamed borrower',secondary:'Buyer agent: '+(x.agent||'Not listed'),lp:x.lp,role:'Builder relationship touch',status:'Not due yet · every 14 days',milestone:x.milestone||'',date:fmtDate(x.builderDueDate),dateLabel:'Next check-in',severity:'blue',action:'Scheduled',priority:999}));buildReviewDue.concat(buildReviewScheduled).forEach(x=>{const missingDate=x.event==='MISSING_DATE',label=missingDate?'Projected close date missing':x.event==='CONSULT'?'45-day full buyer consultation':'Weekly new-build client check-in',severity=missingDate||x.due?'yellow':'blue';state.rows.push({kind:'newbuild',label,title:x.client||'Unnamed borrower',secondary:'Buyer agent: '+(x.agent||'Not listed')+' · Close '+(x.close?fmtDate(x.close):'date missing'),lp:x.lp,role:'New-build buyer follow-up',status:x.status,milestone:x.milestone||'',date:fmtDate(x.dueDate),dateLabel:missingDate?'Closing date':'Next buyer touch',severity,action:missingDate?'Add projected close date':x.due?(x.event==='CONSULT'?'Complete full consultation':'Complete weekly check-in'):'Scheduled',priority:x.dueDate?Math.ceil((new Date(x.dueDate+'T12:00:00')-new Date())/86400000):999})});stalled.forEach((r,index)=>{const actionDate=lastActionDate(r),age=daysSince(actionDate),leadKey=String(index);state.leadByKey[leadKey]=r;state.rows.push({kind:'stalled',leadKey,label:'Lead follow-up overdue',title:r.buyer_name||'Buyer name unavailable',secondary:'Referral partner: '+(r.referral_partner_name||'Not listed'),lp:lpFromLead(r),role:'Velocify lead follow-up',status:r.status||'No status',milestone:age+' days since last recorded action',date:fmtDate(actionDate),dateLabel:'Last Velocify action',severity:age>=10?'red':'yellow',action:age+' days overdue',priority:-age})});state.rows.sort((a,b)=>{const rank={urgent:0,newbuild:1,stalled:2,tuesday:3,biweekly:4};return (rank[a.kind]??9)-(rank[b.kind]??9)||(a.priority||0)-(b.priority||0)});
 let brief='No LP follow-up items are currently flagged. Keep to planned outreach and review new exceptions as they appear.';let attention=false;if(urgent||totalOpen||builderDue.length||buildReviewDue.length||stalled.length||missing){attention=true;if(urgent)brief='Start with the closing-sensitive Tuesday updates, then clear the open queue and close scorecard gaps.';else if(totalOpen)brief='Finish the open Tuesday update queue, then work through overdue lead follow-up and missing scorecards.';else if(buildReviewDue.length)brief='Prioritize 45-day full buyer consultations and weekly new-build client check-ins; verify builder-rep status separately.';else if(builderDue.length)brief='Handle due builder-rep status checks on their 14-day cadence, then review overdue lead follow-up and scorecard gaps.';else if(stalled.length)brief='Triage overdue Velocify leads by last activity and assign a documented next touch; then close scorecard gaps.';else if(missing)brief='Collect the missing current-week scorecards before the weekly production review.'}
-const rows=LPS.map(lp=>{const x=stats[lp],risk=riskFor(x),scoreLabel=val=>x.scoreEntered?val:'—',conv=x.ytdLeads?Math.round(x.ytdApps/x.ytdLeads*100)+'%':'—';return'<tr><td><div class="pm-lp-name">'+esc(lp)+'</div><div class="pm-lp-role">'+(lp==='Isaak'?'LP1 · front-end conversion':'LP2 · client + transaction execution')+'</div></td><td>'+x.tueDone+' / '+x.tueAssigned+'</td><td class="'+(!(x.tueOpen+x.tueCarryover)?'pm-zero':'')+'">'+(x.tueOpen+x.tueCarryover)+'</td><td class="'+(!x.urgent?'pm-zero':'')+'">'+x.urgent+'</td><td class="'+(!x.stalled?'pm-zero':'')+'">'+x.stalled+'</td><td>'+scoreLabel(x.weekLeads)+'</td><td>'+scoreLabel(x.weekApps)+'</td><td>'+scoreLabel(x.weekPre)+'</td><td>'+scoreLabel(x.weekContracts)+'</td><td>'+conv+'</td><td><span class="pm-status '+risk[0]+'">'+risk[1]+'</span></td><td><button class="pm-open-btn" onclick="pmOpenLp(\''+lp+'\')" type="button">Open</button></td></tr>'}).join('');
-host.innerHTML='<div class="pm-pulse"><button class="pm-pulse-card '+(urgent?'red':'green')+'" onclick="pmOpenPulseDetail(\'urgent\')" type="button"><div class="pm-pulse-label">Closing soon + still open</div><div class="pm-pulse-num">'+urgent+'</div><div class="pm-pulse-sub">Open Tuesday updates with a closing in the next 7 days · Click to view</div></button><button class="pm-pulse-card '+(totalOpen?'yellow':'green')+'" onclick="pmOpenPulseDetail(\'tuesday\')" type="button"><div class="pm-pulse-label">Tuesday work open</div><div class="pm-pulse-num">'+totalOpen+'</div><div class="pm-pulse-sub">This week: '+totalDone+' of '+totalAssigned+' complete · '+pct+'% · '+carryoverCount+' carried over · Click to view</div></button><button class="pm-pulse-card '+(stalled.length?'yellow':'green')+'" onclick="pmOpenPulseDetail(\'stalled\')" type="button"><div class="pm-pulse-label">Stalled buyer movement</div><div class="pm-pulse-num">'+stalled.length+'</div><div class="pm-pulse-sub">Recorded Velocify action 5+ days ago · excludes apps, Nurture, Contacted, Does Not Qualify, scheduled meetings and attempt 5 · Click to view</div></button><button class="pm-pulse-card '+(missing?'yellow':'blue')+'" onclick="pmOpenPulseDetail(\'missing\')" type="button"><div class="pm-pulse-label">Weekly scorecards missing</div><div class="pm-pulse-num">'+missing+'</div><div class="pm-pulse-sub">LPs without a current-week scorecard row · Click to view</div></button><button class="pm-pulse-card '+((builderDue.length+buildReviewDue.length)?'yellow':'green')+'" onclick="pmOpenNewBuildSection()" type="button"><div class="pm-pulse-label">New-build work due</div><div class="pm-pulse-num">'+(builderDue.length+buildReviewDue.length)+'</div><div class="pm-pulse-sub">45-day consults '+buildReviewDue.filter(x=>x.event==='CONSULT').length+' · weekly client touches '+buildReviewDue.filter(x=>x.event==='WEEKLY').length+' · sales-rep checks '+builderDue.length+' · '+(buildReviewScheduled.length+scheduledBuilders.length)+' upcoming · Open client + sales-rep worklist</div></button></div><div class="pm-brief '+(attention?'attention':'')+'"><span class="pm-brief-dot"></span><div><b>Manager focus:</b> '+esc(brief)+'</div></div>'+newBuildMarkup+'<section class="ct-card"><div class="ct-section-head"><div><div class="ct-kicker">LP ACCOUNTABILITY</div><h2>Who needs coaching or follow-up</h2><div class="ct-page-sub">Tuesday completion for this week, plus any unfinished updates from last week.</div></div></div><div class="pm-table-wrap" id="pm-lp-table"><table class="pm-table"><thead><tr><th>Loan Partner</th><th>Tue done (current)</th><th>Tue open (current + last week)</th><th>Closing soon</th><th>Stalled</th><th>Leads</th><th>1003s</th><th>Pre-approvals</th><th>Contracts</th><th>YTD lead→app</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div><div class="pm-source-note">Tuesday results use the latest LP Tuesday plan and actual logged completions. Weekly activity uses LP-entered scorecards. Lead-to-app and stalled-buyer signals use Velocify; one source is never substituted for another.</div></section><section class="ct-card"><div class="ct-section-head"><div><div class="ct-kicker">NEEDS ATTENTION</div><h2>Open production work</h2><div class="ct-page-sub">Start with closing-soon exceptions, then open Tuesday work and stalled buyers.</div></div><div class="ct-model-chips"><span>Latest plan: <b>'+esc(planDate?fmtDate(planDate):'Not loaded')+'</b></span></div></div><div class="pm-toolbar"><input id="pm-q" type="search" placeholder="Search borrower, agent, milestone…" oninput="pmSetQueue()"><select id="pm-lp-filter" onchange="pmSetQueue()"><option value="">All LPs</option>'+LPS.map(lp=>'<option>'+lp+'</option>').join('')+'</select><select id="pm-type-filter" onchange="pmSetQueue()"><option value="all">All open work</option><option value="urgent">Closing soon + open</option><option value="tuesday">Tuesday updates</option><option value="stalled">Stalled buyers</option></select><div class="pm-count" id="pm-queue-count"></div></div><div class="pm-queue" id="pm-queue-host"></div></section>';
+const rows=LPS.map(lp=>{const x=stats[lp],risk=riskFor(x),scoreLabel=val=>x.scoreEntered?val:'—',conv=x.ytdLeads?Math.round(x.ytdApps/x.ytdLeads*100)+'%':'—';return'<tr><td><div class="pm-lp-name">'+esc(lp)+'</div><div class="pm-lp-role">'+(lp==='Isaak'?'LP1 · front-end conversion':'LP2 · client + transaction execution')+'</div></td><td>'+x.tueDone+' / '+x.tueAssigned+'</td><td class="'+(!(x.tueOpen+x.tueCarryover)?'pm-zero':'')+'">'+(x.tueOpen+x.tueCarryover)+'</td><td class="'+(!x.urgent?'pm-zero':'')+'">'+x.urgent+'</td><td class="'+(!x.stalled?'pm-zero':'')+'">'+x.stalled+'</td><td>'+(lp==='Isaak'?'—':scoreLabel(x.weekCcrs))+'</td><td>'+scoreLabel(x.weekApps)+'</td><td>'+scoreLabel(x.weekPre)+'</td><td>'+scoreLabel(x.weekContracts)+'</td><td>'+conv+'</td><td><span class="pm-status '+risk[0]+'">'+risk[1]+'</span></td><td><button class="pm-open-btn" onclick="pmOpenLp(\''+lp+'\')" type="button">Open</button></td></tr>'}).join('');
+host.innerHTML='<div class="pm-pulse"><button class="pm-pulse-card '+(urgent?'red':'green')+'" onclick="pmOpenPulseDetail(\'urgent\')" type="button"><div class="pm-pulse-label">Closing soon + still open</div><div class="pm-pulse-num">'+urgent+'</div><div class="pm-pulse-sub">Open Tuesday updates with a closing in the next 7 days · Click to view</div></button><button class="pm-pulse-card '+(totalOpen?'yellow':'green')+'" onclick="pmOpenPulseDetail(\'tuesday\')" type="button"><div class="pm-pulse-label">Tuesday work open</div><div class="pm-pulse-num">'+totalOpen+'</div><div class="pm-pulse-sub">This week: '+totalDone+' of '+totalAssigned+' complete · '+pct+'% · '+carryoverCount+' carried over · Click to view</div></button><button class="pm-pulse-card '+(stalled.length?'yellow':'green')+'" onclick="pmOpenPulseDetail(\'stalled\')" type="button"><div class="pm-pulse-label">Stalled buyer movement</div><div class="pm-pulse-num">'+stalled.length+'</div><div class="pm-pulse-sub">Recorded Velocify action 5+ days ago · excludes apps, Nurture, Contacted, Does Not Qualify, scheduled meetings and attempt 5 · Click to view</div></button><button class="pm-pulse-card '+(missing?'yellow':'blue')+'" onclick="pmOpenPulseDetail(\'missing\')" type="button"><div class="pm-pulse-label">Weekly scorecards missing</div><div class="pm-pulse-num">'+missing+'</div><div class="pm-pulse-sub">LPs without a current-week scorecard row · Click to view</div></button><button class="pm-pulse-card '+((builderDue.length+buildReviewDue.length)?'yellow':'green')+'" onclick="pmOpenNewBuildSection()" type="button"><div class="pm-pulse-label">New-build work due</div><div class="pm-pulse-num">'+(builderDue.length+buildReviewDue.length)+'</div><div class="pm-pulse-sub">45-day consults '+buildReviewDue.filter(x=>x.event==='CONSULT').length+' · weekly client touches '+buildReviewDue.filter(x=>x.event==='WEEKLY').length+' · sales-rep checks '+builderDue.length+' · '+(buildReviewScheduled.length+scheduledBuilders.length)+' upcoming · Open client + sales-rep worklist</div></button></div><div class="pm-brief '+(attention?'attention':'')+'"><span class="pm-brief-dot"></span><div><b>Manager focus:</b> '+esc(brief)+'</div></div>'+newBuildMarkup+'<section class="ct-card"><div class="ct-section-head"><div><div class="ct-kicker">LP ACCOUNTABILITY</div><h2>Who needs coaching or follow-up</h2><div class="ct-page-sub">Tuesday completion for this week, plus any unfinished updates from last week.</div></div></div><div class="pm-table-wrap" id="pm-lp-table"><table class="pm-table"><thead><tr><th>Loan Partner</th><th>Tue done (current)</th><th>Tue open (current + last week)</th><th>Closing soon</th><th>Stalled</th><th>CCRs received (LP2)</th><th>1003s</th><th>Pre-approvals</th><th>Contracts</th><th>YTD lead→app</th><th>Status</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div><div class="pm-source-note">Tuesday results use the latest LP Tuesday plan and actual logged completions. Weekly activity uses LP-entered scorecards. Lead-to-app and stalled-buyer signals use Velocify; one source is never substituted for another.</div></section><section class="ct-card"><div class="ct-section-head"><div><div class="ct-kicker">NEEDS ATTENTION</div><h2>Open production work</h2><div class="ct-page-sub">Start with closing-soon exceptions, then open Tuesday work and stalled buyers.</div></div><div class="ct-model-chips"><span>Latest plan: <b>'+esc(planDate?fmtDate(planDate):'Not loaded')+'</b></span></div></div><div class="pm-toolbar"><input id="pm-q" type="search" placeholder="Search borrower, agent, milestone…" oninput="pmSetQueue()"><select id="pm-lp-filter" onchange="pmSetQueue()"><option value="">All LPs</option>'+LPS.map(lp=>'<option>'+lp+'</option>').join('')+'</select><select id="pm-type-filter" onchange="pmSetQueue()"><option value="all">All open work</option><option value="urgent">Closing soon + open</option><option value="tuesday">Tuesday updates</option><option value="stalled">Stalled buyers</option></select><div class="pm-count" id="pm-queue-count"></div></div><div class="pm-queue" id="pm-queue-host"></div></section>';
 pmEnhanceHub(host,{open:totalOpen,carryover:carryoverCount,stalled:stalled.length});
   const exceptions=document.getElementById('pm-current-exceptions'), cards=host.querySelectorAll('.pm-pulse-card');
   if(exceptions&&cards.length===5)exceptions.replaceChildren(cards[2],cards[4]);
@@ -13783,7 +13803,7 @@ async function load(force){
   const stalled=vel.filter(r=>isStalled(r)&&LPS.includes(lpFromLead(r))),stats={};
   LPS.forEach(lp=>{
    const sr=scores.filter(r=>r.person===lp&&r.week_key===wk),sd=sr.reduce((a,r)=>Object.assign(a,r.data||{}),{}),minePlan=weeklyPlan.filter(p=>shortLp(meta(p.notes,'LP_OWNER'))===lp),mineDone=minePlan.filter(p=>completion(p,logs)),mineOpen=open.filter(r=>r.lp===lp),mineCarryover=mineOpen.filter(r=>r.planWeek<wk),mineVel=vel.filter(r=>lpFromLead(r)===lp),mineStall=stalled.filter(r=>lpFromLead(r)===lp);
-   stats[lp]={tueAssigned:minePlan.length,tueDone:mineDone.length,tueOpen:minePlan.length-mineDone.length,tueCarryover:mineCarryover.length,builderDue:builderDue.filter(r=>r.lp===lp).length,builderScheduled:scheduledBuilders.filter(r=>r.lp===lp).length,urgent:mineOpen.filter(r=>r.urgentType).length,stalled:mineStall.length,scoreEntered:sr.length>0,weekLeads:total(sd,'referred_leads'),weekApps:total(sd,'apps_1003'),weekPre:total(sd,'pre_approvals'),weekContracts:total(sd,'contracts'),ytdLeads:mineVel.length,ytdApps:mineVel.filter(r=>stage(r).app).length};
+   stats[lp]={tueAssigned:minePlan.length,tueDone:mineDone.length,tueOpen:minePlan.length-mineDone.length,tueCarryover:mineCarryover.length,builderDue:builderDue.filter(r=>r.lp===lp).length,builderScheduled:scheduledBuilders.filter(r=>r.lp===lp).length,urgent:mineOpen.filter(r=>r.urgentType).length,stalled:mineStall.length,scoreEntered:sr.length>0,weekLeads:total(sd,'referred_leads'),weekCcrs:total(sd,'ccrs_received'),weekApps:total(sd,'apps_1003'),weekPre:total(sd,'pre_approvals'),weekContracts:total(sd,'contracts'),ytdLeads:mineVel.length,ytdApps:mineVel.filter(r=>stage(r).app).length};
   });
   state.loadedAt=Date.now();
   render({stats,open,stalled,allPlan:weeklyPlan,complete,builderDue,scheduledBuilders,buildReviewDue,buildReviewScheduled,scoreRows:scores,velRows:vel,planDate:currentHeader?meta(currentHeader.notes,'TUE_PLAN_DATE'):''});
@@ -14472,7 +14492,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   }
   navSetup();
   var lpScore=document.getElementById('lp-v2-scorecard');
-  if(lpScore){var note=lpScore.parentNode.querySelector('.lp-lead-goal-note');if(!note){note=document.createElement('div');note.className='lp-lead-goal-note';note.innerHTML='<b>LP scorecard leads:</b> this remains the LP’s own goal and entry. The RM’s 100-lead minimum and active-agent calculation are reported separately.';lpScore.insertAdjacentElement('afterend',note)}}
+  if(lpScore){var note=lpScore.parentNode.querySelector('.lp-lead-goal-note');if(!note){note=document.createElement('div');note.className='lp-lead-goal-note';note.innerHTML='<b>LP2 scorecard:</b> CCRs received are actual current-client referrals, not asks. Realtor-referred leads and RM goals are reported separately.';lpScore.insertAdjacentElement('afterend',note)}}
   var snapshot=document.getElementById('view-snapshot');
   if(snapshot&&window.MutationObserver){var snapObs=new MutationObserver(function(){if(snapshot.classList.contains('active'))setTimeout(updateRelationshipSnapshot,250)});snapObs.observe(snapshot,{attributes:true,attributeFilter:['class']});}
   var anchor=document.getElementById('ct-amanda-snapshot-anchor');
@@ -14655,7 +14675,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 })();
 </script>
 <!-- Velocify ownership safety: source records are retained pending Velocify confirmation. Never silently remove a disputed application row or reassign its original LP. -->
-<script defer src="./ui/director-only-warnings.js?v=20261110"></script><script defer src="./core/powerbi-reactivation.js?v=20261208-react10"></script><script defer src="./core/reactivation-hook.js?v=20261208-react5"></script><script defer src="./core/core-logic.js?v=20261203-single-load"></script><script defer src="./core/core-app.js?v=20261208-team-tuesday-import"></script><style id="ct-three-section-mobile-cleanup">
+<script defer src="./ui/director-only-warnings.js?v=20261110"></script><script defer src="./core/powerbi-reactivation.js?v=20261208-react10"></script><script defer src="./core/reactivation-hook.js?v=20261208-react5"></script><script defer src="./core/core-logic.js?v=20261215-lp2-scorecard"></script><script defer src="./core/core-app.js?v=20261208-team-tuesday-import"></script><style id="ct-three-section-mobile-cleanup">
 .who-bar .ct-nav-btn[data-route="portfolio"] .ct-nav-icon,.who-bar .ct-nav-btn[data-route="core-command"] .ct-nav-icon,.who-bar .ct-nav-btn[data-route="core-plan"] .ct-nav-icon{display:none!important}
 @media(max-width:980px){
 .who-bar{flex-direction:row!important;flex-wrap:wrap!important;overflow-x:visible!important;overflow-y:visible!important;white-space:normal!important;align-items:stretch!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important}
@@ -14887,14 +14907,14 @@ const modal=()=>({m:document.getElementById('lpv3-snapshot-drill'),t:document.ge
 function show(title,sub,source,headers,rows){const x=modal();if(!x.m||!x.t||!x.s||!x.b)return;x.t.textContent=title;x.s.textContent=sub;x.b.innerHTML='<div class="ct-detail-source"><b>Source:</b> '+E(source)+'</div>'+(rows.length?'<div class="ct-detail-table"><div class="ct-detail-row head">'+headers.map(h=>'<span>'+E(h)+'</span>').join('')+'</div>'+rows.map(r=>'<div class="ct-detail-row">'+r.map((v,i)=>(i===0?'<b>':'<span>')+E(v||'—')+(i===0?'</b>':'</span>')).join('')+'</div>').join('')+'</div>':'<div class="ct-detail-empty">No supporting records were found for this number.</div>');x.m.classList.add('open')}
 async function scores(){try{return await sbFetch('GET','lp_scorecards?week_key=eq.'+encodeURIComponent(week())+'&person=in.('+LPS.join(',')+')&select=person,data&limit=100')}catch(e){return[]}}
 function lpName(v){const s=String(v||'').trim();return LPS.find(x=>s.toLowerCase().includes(x.toLowerCase()))||s||'Unassigned'}
-async function weekly(key,label){const rows=await scores(),by={};rows.forEach(r=>by[r.person]=r.data||{});show(label,'Current week · '+week(),'LP-entered weekly scorecards. These rows show exactly who entered each total; buyer names are not fields in this scorecard source.',['Loan Partner','Logged','Scorecard status','Exact source detail'],LPS.map(lp=>[lp,String(total(by[lp]||{},key)),by[lp]?'Submitted':'Missing','Open LP scorecard →']));const x=modal();[...x.b.querySelectorAll('.ct-detail-row:not(.head)')].forEach((el,i)=>{const lp=LPS[i];el.classList.add('ct-agent-drill');el.setAttribute('role','button');el.setAttribute('tabindex','0');el.onclick=()=>{window.lpv3CloseSnapshotDrill&&window.lpv3CloseSnapshotDrill();if(typeof pmOpenScorecard==='function')pmOpenScorecard(lp)};el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click()}}})}
+async function weekly(key,label){const names=LPS.filter(lp=>(LPSC_METRICS_MAP[lp]||[]).some(m=>m.key===key));const rows=await scores(),by={};rows.forEach(r=>by[r.person]=r.data||{});show(label,'Current week · '+week(),'LP-entered weekly scorecards. These rows show exactly who entered each total; buyer names are not fields in this scorecard source.',['Loan Partner','Logged','Scorecard status','Exact source detail'],names.map(lp=>[lp,String(total(by[lp]||{},key)),by[lp]?'Submitted':'Missing','Open LP scorecard →']));const x=modal();[...x.b.querySelectorAll('.ct-detail-row:not(.head)')].forEach((el,i)=>{const lp=names[i];el.classList.add('ct-agent-drill');el.setAttribute('role','button');el.setAttribute('tabindex','0');el.onclick=()=>{window.lpv3CloseSnapshotDrill&&window.lpv3CloseSnapshotDrill();if(typeof pmOpenScorecard==='function')pmOpenScorecard(lp)};el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click()}}})}
 async function powerRows(metric){const key=metric==='active_prequals'?'active_prequals':'active_pipeline',label=metric==='active_prequals'?'Active prequals by agent':'Active pipeline by agent';try{const receipts=await sbFetch('GET','powerbi_import_log?select=imported_at,source_app,errors&source_app=like.core-team-tracker%25&order=imported_at.desc&limit=1');const receipt=receipts[0];if(!receipt)throw Error('No shared Power BI report');const tag=metric==='active_prequals'?'preq':'pipe',expected=Number((String(receipt.source_app).match(new RegExp('(?:^|;)'+tag+'=(\\d+)'))||[])[1]);let snap=window.ctGetCurrentPowerBiSnapshot?.();const agents=Object.values(snap?.by_agent||{}).filter(a=>Number(a[key]||0)>0).sort((a,b)=>Number(b[key])-Number(a[key]));const sum=agents.reduce((n,a)=>n+Number(a[key]),0);const stamp=String(receipt.imported_at).slice(0,10);const matched=Number.isFinite(expected)&&sum===expected;show(label,(Number.isFinite(expected)?expected:'Unavailable')+' total · report '+stamp,matched?'Shared Power BI total; available agent detail reconciles to this total.':'Shared Power BI receipt. Agent detail is unavailable or does not reconcile on this device; no stale breakdown is shown.',['Agent name','Count','Tier','Roster status'],matched?agents.map(a=>[a.name||'Agent name unavailable',String(Number(a[key])),a.level||'Tier not recorded',a.official_active===false?'Not on active roster':'Active roster']):[])}catch(e){show(label,'Report unavailable','Shared Power BI report could not be loaded.',['Agent','Count'],[])}}
 const norm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 function tag(notes,key){const m=String(notes||'').match(new RegExp('\\['+key+':([^\\]]*)\\]','i'));if(!m)return'';try{return decodeURIComponent(m[1])}catch(e){return m[1]}}
 async function lpBuyers(lp,key,label,count){const x=modal();x.t.textContent=lp+' · '+label;x.s.textContent='Scorecard total '+count+' · current week';x.b.innerHTML='<div class="ct-detail-empty">Loading buyer and milestone detail…</div>';let vel=[],tx=[];try{[vel,tx]=await Promise.all([sbFetch('GET','velocify_leads?select=*&order=date_added.desc&limit=20000').catch(()=>[]),sbFetch('GET','amanda_activities?act_type=eq.Transaction%20Snapshot&select=act_date,created_at,notes&order=created_at.desc&limit=5000').catch(()=>[])])}catch(e){}const out=[],seen=new Set(),want=norm(lp);(tx||[]).forEach(r=>{if(norm(tag(r.notes,'LP_OWNER'))!==want)return;const buyer=tag(r.notes,'TXN_CLIENT')||'Buyer name unavailable',k=norm(buyer);if(seen.has(k))return;seen.add(k);out.push([buyer,tag(r.notes,'BUYER_AGENT')||tag(r.notes,'TUE_CONTACT_NAME')||'Agent not recorded',tag(r.notes,'TXN_MILESTONE')||'Milestone not recorded',String(tag(r.notes,'TXN_CLOSE_DATE')||r.act_date||'Date unavailable').slice(0,10)])});(vel||[]).forEach(r=>{if(norm(lpName(r.lp_user||r.lp||r.owner))!==want)return;const buyer=r.buyer_name||r.borrower_name||r.customer_name||'Buyer name unavailable',k=norm(buyer);if(seen.has(k))return;seen.add(k);out.push([buyer,r.referral_partner_name||r.agent_name||r.realtor_name||'Agent not recorded',r.status||'Status not recorded',String(r.last_update||r.date_added||'Date unavailable').slice(0,10)])});show(lp+' · '+label,'Scorecard total '+count+' · current week','The scorecard stores the LP total but not buyer names. This list shows the related buyers currently available for that LP in Encompass and Velocify; it is supporting context, not a forced one-to-one match.',['Buyer','Agent / referral partner','Current milestone / status','Current date'],out)}
 async function leadRecords(){let rows=[];try{rows=await sbFetch('GET','velocify_leads?date_added=gte.'+new Date().getFullYear()+'-01-01&select=*&order=date_added.desc&limit=20000')}catch(e){}const converted=r=>{try{return typeof ctIsLeadAppConverted==='function'?ctIsLeadAppConverted(r):/started|approval|pre-approval|preapproval|contract|processing|underwrit|clear to close|funded|closed/i.test(String(r.status||''))}catch(e){return false}},groups=new Map();rows.forEach((r,i)=>{const k=String(r.lead_key||'').trim().toUpperCase()||'UNKEYED:'+i;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)});const apps=Array.from(groups.values()).filter(g=>g.every(converted)).map(g=>g[0]);show('Lead → 1003',apps.length+' Started-or-later from '+groups.size+' YTD leads','Velocify YTD lead cohort; each displayed record is an actual supporting lead.',['Buyer','Referral partner / agent','Loan Partner','Status / date'],apps.map(r=>[r.buyer_name||r.borrower_name||r.customer_name||'Buyer name unavailable',r.referral_partner_name||r.agent_name||r.realtor_name||'Agent not recorded',lpName(r.lp_user||r.lp||r.owner),String(r.status||'Status not recorded')+' · '+String(r.last_update||r.date_added||'Date unavailable').slice(0,10)]))}
 async function entered(){const rows=await scores(),set=new Set(rows.map(r=>r.person));show('Scorecards entered',set.size+' of 6 submitted · current week','LP scorecard records for the current week. Select an LP to open the complete scorecard.',['Loan Partner','Status','Week','Next step'],LPS.map(lp=>[lp,set.has(lp)?'Submitted':'Missing',week(),set.has(lp)?'Click to open scorecard':'Click to complete scorecard']));const x=modal();[...x.b.querySelectorAll('.ct-detail-row:not(.head)')].forEach((el,i)=>{const lp=LPS[i];el.classList.add('ct-agent-drill');el.setAttribute('role','button');el.setAttribute('tabindex','0');el.onclick=()=>{window.lpv3CloseSnapshotDrill&&window.lpv3CloseSnapshotDrill();if(typeof pmOpenScorecard==='function')pmOpenScorecard(lp)};el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click()}}})}
-window.ctOpenScoreDetail=async function(metric){if(metric==='funded')return window.lpv3OpenSnapshotDrill&&window.lpv3OpenSnapshotDrill('funded');if(metric==='lead1003_records')return leadRecords();if(metric==='active_prequals'||metric==='active_pipeline')return powerRows(metric);if(metric==='scorecards_entered')return entered();if(metric.startsWith('weekly_')){const key=metric.slice(7),labels={referred_leads:'Referred leads',apps_1003:'1003s',pre_approvals:'Pre-approvals',contracts:'Contracts'};return weekly(key,labels[key]||key.replace(/_/g,' '))}};
+window.ctOpenScoreDetail=async function(metric){if(metric==='funded')return window.lpv3OpenSnapshotDrill&&window.lpv3OpenSnapshotDrill('funded');if(metric==='lead1003_records')return leadRecords();if(metric==='active_prequals'||metric==='active_pipeline')return powerRows(metric);if(metric==='scorecards_entered')return entered();if(metric.startsWith('weekly_')){const key=metric.slice(7),labels={referred_leads:'Referred leads',apps_1003:'Applications (1003s)',pre_approvals:'Pre-approvals',contracts:'Contracts',ccrs_received:'CCRs received'};return weekly(key,labels[key]||key.replace(/_/g,' '))}};
 })();
 </script>
 <style id="ct-v69-daniel-roadmap-css">

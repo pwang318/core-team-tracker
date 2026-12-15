@@ -333,14 +333,14 @@ const taskId = async (loan, type) => (await db('select id from core_tasks where 
     await step('Weekly scorecard saves explicit zero and preserves blank across reload', async () => {
       await openLp(pg, 'Karen');
       await pg.click('#core-today [data-lp-jump="core-scorecard-card"]');
-      const entered = pg.locator('#view-scorecards.active #lpsc-edit-body input[data-key="past_client_talks"][data-day="Mon"]:visible');
+      const entered = pg.locator('#view-scorecards.active #lpsc-edit-body input[data-key="ccrs_received"][data-day="Mon"]:visible');
       await entered.fill('0');
       await pg.getByRole('button', { name: 'Save changes' }).click();
       await pg.waitForFunction(() => /Saved/.test(document.querySelector('#lpsc-save-msg').textContent));
       const getKaren = () => db("select data from lp_scorecards where person='Karen' and week_key=$1", [L.weekMonday(today)]);
       const [saved] = await getKaren();
-      assert.equal(saved.data.past_client_talks_Mon, 0);
-      assert.equal(Object.hasOwn(saved.data, 'past_client_talks_Tue'), false);
+      assert.equal(saved.data.ccrs_received_Mon, 0);
+      assert.equal(Object.hasOwn(saved.data, 'ccrs_received_Tue'), false);
       await pg.reload();
       await pg.waitForFunction(() => CoreApp.state.loadedAt);
       await openLp(pg, 'Karen');
