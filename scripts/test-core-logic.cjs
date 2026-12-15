@@ -289,4 +289,5 @@ t('LP2 scorecard includes four updated weekly goals; Isaak stays LP1', () => {
   assert.equal(L.scorecardSummary('Isaak', {}).goal, 120);
   assert.equal(L.weekMonday('2026-11-29'), '2026-11-23'); assert.equal(L.weekMonday('2026-11-23'), '2026-11-23');
 });
+require('./test-operating-plan.cjs');
 console.log('Core logic tests passed: ' + n);

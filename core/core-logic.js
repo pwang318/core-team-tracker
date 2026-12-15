@@ -307,12 +307,12 @@
     ]
   };
   var SCRIPT_NOTES = {
-    tuesday: 'Give a clear loan-status, timing, and open-item update. Ask the CCR question, address concerns, and update the buyer agent when one is assigned.',
+    tuesday: 'Call the buyer first: deliver the loan-status, timing and open-item update, ask how the experience is going, resolve or escalate concerns, ask for a named introduction, and offer help. Call the buyer agent second; include the Go-To topic and flag material changes sooner.',
     pc30: 'Check how move-in is going, confirm the first payment and servicing are clear, answer questions, then ask about referrals.',
-    pc60: 'Check how homeownership and servicing are going, answer questions, and share the Five-Year Rate Drop Pledge only in approved language.',
+    pc60: 'Help with a homeowner need, check servicing, ask who may buy in the next 12 months, and offer the Five-Year Rate Drop Pledge only in approved language.',
     pc90: 'Check the homeowner’s overall experience and new needs, answer questions, then ask about future referrals.',
-    contract: 'Set communication expectations, confirm the contract closing date, and ask the current-client referral question.',
-    preclose: 'Review the Closing Disclosure with the loan officer, confirm expectations and open concerns, then set expectations for the 30-, 60-, and 90-day calls.'
+    contract: 'Set expectations for Tuesday communication, on-time closing and no surprises. Confirm the closing date and ask the buyer to think of one person considering a purchase within 12 months.',
+    preclose: 'Review Closing Disclosure numbers with the loan officer, confirm the buyer’s experience and address concerns. Explain the 30-, 60-, and 90-day service calls and invite a future introduction.'
   };
   var REFERRAL_RESPONSES = [
     ['asked_no_referral', 'Asked: no referral'],
@@ -625,21 +625,34 @@
     result.agents = agents.size;
     return result;
   }
+  function leadSourceCategory(value) {
+    var source=clean(value).toLowerCase().replace(/[-_]+/g,' ').replace(/\s+/g,' ');
+    if (/^(realtor|real estate agent)( referral)?$/.test(source)) return 'realtor';
+    if (/^(builder referral|rockford homes|rockford homes referral)$/.test(source)) return 'rockford';
+    if (/^current client referral$/.test(source)) return 'current_client';
+    if (/^past client referral$/.test(source)) return 'past_client';
+    if (/^(returning past clients?|returning clients?|repeat clients?|past client own financing)$/.test(source)) return 'returning_client';
+    if (/^(personal friend referral|personal referral)$/.test(source)) return 'personal_friend';
+    if (/^(advertising|paid advertising|paid search|paid social)$/.test(source)) return 'advertising';
+    return null;
+  }
   function velocifySources(rows) {
-    var categories = { relationship: [], advertising: [], unclassified: [] };
-    var sourceByLead = new Map();
+    var categories = { relationship: [], advertising: [], unclassified: [], coveredSources: [] };
+    var sourceByLead = new Map(), covered=new Set();
     (rows || []).forEach(function (row) {
-      var source = clean(row.lead_source).toLowerCase();
-      var category = /^(realtor|builder|past client|current client|personal friend) referral$/.test(source) ? 'relationship' :
-        /^(advertising|paid advertising|paid search|paid social)$/.test(source) ? 'advertising' : 'unclassified';
-      var key = row.lead_key || row.id;
+      var source=leadSourceCategory(row.lead_source);
+      var key=clean(row.lead_key).toUpperCase();
       if (!key) { categories.unclassified.push(row); return; }
-      var previous = sourceByLead.get(key);
-      if (!previous) sourceByLead.set(key, { row: row, category: category });
-      else if (previous.category !== category) previous.category = 'unclassified';
-      else if (velocifyStage(row) > velocifyStage(previous.row)) previous.row = row;
+      var previous=sourceByLead.get(key);
+      if (!previous) sourceByLead.set(key, {row:row, source:source});
+      else if (previous.source!==source) previous.source=null;
+      else if (velocifyStage(row)>velocifyStage(previous.row)) previous.row=row;
     });
-    sourceByLead.forEach(function (entry) { categories[entry.category].push(entry.row); });
+    sourceByLead.forEach(function (entry) {
+      if(entry.source)covered.add(entry.source);
+      categories[!entry.source?'unclassified':entry.source==='advertising'?'advertising':'relationship'].push(entry.row);
+    });
+    categories.coveredSources=Array.from(covered);
     return categories;
   }
   // Existing LP scorecard methodology (unchanged): weekly rows in lp_scorecards keyed by
@@ -675,7 +688,7 @@
     effectiveOwner: effectiveOwner, workDueDate: workDueDate, suggestTuesdayRetry: suggestTuesdayRetry, currentTuesdayWork: currentTuesdayWork, tuesdayFollowupScheduled: tuesdayFollowupScheduled, tuesdayUpdateTextConfirmed: tuesdayUpdateTextConfirmed, bucket: bucket, isIssue: isIssue, daySummary: daySummary, resolvedOn: resolvedOn,
     referralMetrics: referralMetrics, uniqueReferrals: uniqueReferrals, duplicateNotes: duplicateNotes,
     pace: pace, tierFromCloses: tierFromCloses, inRange: inRange, outcomeLabel: outcomeLabel,
-    velocifyStage: velocifyStage, velocifyFunnel: velocifyFunnel, velocifySources: velocifySources, realtorReferralPace: realtorReferralPace, referralWatch: referralWatch, SCORECARD: SCORECARD, scorecardMetrics: scorecardMetrics,
+    leadSourceCategory: leadSourceCategory, velocifyStage: velocifyStage, velocifyFunnel: velocifyFunnel, velocifySources: velocifySources, realtorReferralPace: realtorReferralPace, referralWatch: referralWatch, SCORECARD: SCORECARD, scorecardMetrics: scorecardMetrics,
     scorecardSummary: scorecardSummary, weekMonday: weekMonday
   };
 });

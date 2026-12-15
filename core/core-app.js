@@ -1682,7 +1682,7 @@
   function productionBody(range, period) {
     var t0 = today(), y = +t0.slice(0, 4), q = L.quarterOf(t0);
     var ext = S.ext, vel = ext && ext.leadsAll ? ext.leadsAll.filter(function (l) { return L.inRange(L.toIsoDate(l.date_added), range); }) : null;
-    var f = vel ? L.velocifyFunnel(vel) : null;
+    var f = vel ? L.velocifyFunnel(vel) : null, rf = vel ? L.velocifyFunnel(L.velocifySources(vel).relationship) : null;
     var active = Object.keys(S.loans).map(function (k) { return S.loans[k]; }).filter(function (l) { return l.pipeline_status === 'active'; });
     var funded = fundedIn(range), qr = L.quarterRange(y, q), qFunded = fundedIn(qr);
     var target = y === L.PLAN.year ? L.PLAN.fundings.quarters[q] : null, pace = target ? L.pace(qFunded.length, target, qr, t0) : null;
@@ -1693,9 +1693,9 @@
     S._rec['prod-follow'] = { title: 'Client follow-ups due', tasks: followups };
     var cv = function (label, val, tgt) { return '<tr><td>' + label + '</td><td class="cx-num">' + (val === null || val === undefined ? '<span class="cx-muted">Data unavailable</span>' : val + '%') + '</td><td class="cx-num">' + tgt + '</td></tr>'; };
     var bottleneck = null;
-    if (f) [['Lead to application', f.leadToApp, 80], ['Application to preapproval', f.appToPre, 55], ['Preapproval to contract', f.preToContract, 65], ['Contract to funded', f.contractToFunded, 75]].forEach(function (s) { if (s[1] !== null && (!bottleneck || (s[2] - s[1]) > (bottleneck[2] - bottleneck[1]))) bottleneck = s; });
+    if (f) [['Recorded relationship lead to application', rf ? rf.leadToApp : null, 80], ['Application to preapproval', f.appToPre, 55], ['Preapproval to contract', f.preToContract, 65], ['Contract to funded', f.contractToFunded, 75]].forEach(function (s) { if (s[1] !== null && (!bottleneck || (s[2] - s[1]) > (bottleneck[2] - bottleneck[1]))) bottleneck = s; });
     var velTile = function (label, val, foot) { return '<div class="cx-tile' + (val === null ? ' is-na' : '') + '" style="cursor:default"><span class="t-label">' + esc(label) + '</span><span class="t-val">' + (val === null ? 'Data unavailable' : val) + '</span><span class="t-foot">' + foot + '</span></div>'; };
-    return '<div class="cx-stack"><div class="cx-card"><div class="cx-head"><h3>Production · ' + esc(PERIODS[period]) + '</h3><span class="cx-note">Leads through contracts: Velocify current-status cohort (same rules as LP Conversion). Funded: Encompass Funded Units.</span></div>' +
+    return '<div class="cx-stack"><div class="cx-card"><div class="cx-head"><h3>Production · ' + esc(PERIODS[period]) + '</h3><span class="cx-note">Coaching context: Velocify current-status cohort. Official operating-stage conversion requires dated Encompass events. Funded: Encompass Funded Units.</span></div>' +
       (!ext ? '<div class="cx-empty" style="margin-top:12px">Loading Velocify…</div>' : '') +
       '<div class="cx-tiles" style="margin-top:12px">' +
       velTile('Leads received', f ? f.leads : null, 'Unique Velocify leads') + velTile('Applications started', f ? f.apps : null, f && f.leadToApp !== null ? f.leadToApp + '% of leads' : '') +
@@ -1705,8 +1705,8 @@
       tileHtml('rec:prod-active', 'Active pipeline', String(active.length), 'From the pipeline report') +
       tileHtml('rec:prod-follow', 'Client follow-ups due', String(followups.length), 'Next actions due from finished calls') +
       '</div><div class="cx-split" style="margin-top:14px"><div><table class="cx-t"><thead><tr><th>Conversion</th><th class="cx-num">Actual</th><th class="cx-num">Plan</th></tr></thead><tbody>' +
-      cv('Lead to application', f ? f.leadToApp : null, '80%+') + cv('Application to preapproval', f ? f.appToPre : null, '55%') + cv('Preapproval to contract', f ? f.preToContract : null, '65% (Q1 60%)') + cv('Contract to funded', f ? f.contractToFunded : null, '75%') +
-      '</tbody></table></div><div class="cx-small"><b>Pipeline bottleneck</b><br>' + (bottleneck ? esc(bottleneck[0]) + ' is furthest below plan: ' + bottleneck[1] + '% against ' + bottleneck[2] + '%.' : 'Not enough Velocify data in this period.') +
+      cv('Recorded relationship lead to application', rf ? rf.leadToApp : null, '80%+') + cv('Application to preapproval', f ? f.appToPre : null, '55%') + cv('Preapproval to contract', f ? f.preToContract : null, '65% (Q1 60%)') + cv('Contract to funded', f ? f.contractToFunded : null, '75%') +
+      '</tbody></table></div><div class="cx-small"><b>Cohort coaching signal</b><br>' + (bottleneck ? esc(bottleneck[0]) + ' is furthest below the coaching benchmark: ' + bottleneck[1] + '% against ' + bottleneck[2] + '%.' : 'Not enough Velocify data in this period.') +
       '<p class="cx-note">Cohort rates use each lead\'s current status, so recent leads have not had time to fund. They are actual ratios, not projections.</p></div></div></div>' + referralCard(range) + '</div>';
   }
   function referralCard(range) {
@@ -1972,12 +1972,17 @@
     }
     return page(0);
   }
+  function loadPlanProfiles() {
+    var rows=[],query='agent_profiles?select=agent_name,display_name,closes_past_year,latest_lead_date,latest_close_date,relationship_status,relationship_type,do_not_contact,powerbi_last_seen_at&order=agent_name.asc&limit=1000';
+    function page(offset){return anonGet(query+'&offset='+offset).then(function(batch){if(!Array.isArray(batch))throw Error('Partner profiles unavailable');rows=rows.concat(batch);return batch.length===1000?page(offset+batch.length):rows;});}
+    return page(0);
+  }
   function loadExternal() {
     if (S.ext && Date.now() - S.ext.at < 5 * 60000) return Promise.resolve(S.ext);
     if (S._extLoading) return S._extLoading;
     var y0 = +today().slice(0, 4);
     S._extLoading = Promise.all([
-      anonGet('agent_profiles?select=agent_name,closes_past_year,latest_lead_date,latest_close_date,relationship_status,powerbi_last_seen_at').catch(function () { return null; }),
+      loadPlanProfiles().catch(function () { return null; }),
       loadVelocifyCohort([Math.min(y0, L.PLAN.year) + '-01-01', L.addDays(today(), -29)].sort()[0]).catch(function () { return null; }),
       anonGet('powerbi_import_log?select=imported_at&order=imported_at.desc&limit=1').catch(function () { return null; }),
       anonGet('velocify_leads?select=created_at&order=created_at.desc&limit=1').catch(function () { return null; })
@@ -2167,33 +2172,25 @@
     var ns = function (v) { return v === null ? 'Data unavailable' : started ? String(v) : 'Not started'; };
     var nsCls = function (avail, extra) { return (!avail || !started ? 'is-na ' : '') + (extra || ''); };
     if (signed) { S._rec['plan-funded'] = { title: 'Funded loans · ' + periodLabel, loans: funded || [] }; S._rec['plan-ccr'] = { title: 'CCR introductions · ' + periodLabel, tasks: ccr.named.map(function (n) { return n.task; }) }; S._rec['plan-pcr'] = { title: 'PCR introductions · ' + periodLabel, tasks: pcr.named.map(function (n) { return n.task; }) }; }
-    var prof = S.ext && S.ext.profiles, rel = null;
-    if (prof) {
-      var act = prof.filter(function (p) { return String(p.relationship_status || 'active').toLowerCase() !== 'inactive'; }), tiers = { Channel: 0, A: 0, B: 0 }, cutoff = L.addDays(t0, -90);
-      act.forEach(function (p) { var tr = L.tierFromCloses(p.closes_past_year); if (tiers[tr] !== undefined) tiers[tr]++; });
-      rel = { tiers: tiers, rolling: act.filter(function (p) { return (L.toIsoDate(p.latest_lead_date) || '') >= cutoff || (L.toIsoDate(p.latest_close_date) || '') >= cutoff; }).length };
-    }
+    var prof = S.ext && S.ext.profiles, rel = prof && window.CoreOperatingPlan ? CoreOperatingPlan.portfolio(prof,t0) : null;
     var sourceRows = P.sources.map(function (s) {
-      var target = per === 'year' ? s[2] : Math.round(s[2] * (per === 'quarter' ? (P.fundings.quarters[curQ] / 400) : 1 / 12));
+      var target = s[2];
       var a = funded ? funded.filter(function (l) { return l.funding_source_category === s[0]; }).length : null;
       return '<tr><td>' + esc(s[1]) + '</td><td class="cx-num">' + target + '</td><td class="cx-num">' + (a === null ? '<span class="cx-muted">Data unavailable</span>' : started ? a : '<span class="cx-muted">Not started</span>') + '</td></tr>';
     }).join('');
-    var unclassified = funded ? funded.filter(function (l) { return !l.funding_source_category; }).length : 0;
+    var unclassified = funded ? funded.filter(function (l) { return !P.sources.some(function(s){return s[0]===l.funding_source_category;}); }).length : 0;
     var wk = L.weekMonday(t0), sc = S.scorecards && S.scorecards.ok ? LPS.map(function (lp) { return scorecardFor(lp, wk); }) : null;
     var cvRow = function (label, val, tgt, note) { return '<tr><td>' + esc(label) + '</td><td class="cx-num">' + esc(tgt) + '</td><td class="cx-num">' + (val === null || val === undefined ? '<span class="cx-muted">Data unavailable</span>' : !started ? '<span class="cx-muted">Not started</span>' : val + '%') + '</td><td class="cx-small cx-muted">' + esc(note || '') + '</td></tr>'; };
     var bott = [];
-    if (fun && started) [['Lead to application', fun.leadToApp, 80], ['Application to preapproval', fun.appToPre, 55], ['Preapproval to contract', fun.preToContract, per === 'quarter' && curQ === 1 ? 60 : 65], ['Contract to funded', fun.contractToFunded, 75]].forEach(function (s) { if (s[1] !== null && s[1] < s[2]) bott.push(s[0] + ': ' + s[1] + '% against ' + s[2] + '% plan'); });
+    if(started)bott.push('Official stage conversion needs dated Encompass file-start, preapproval, contract and funding events. Velocify cohorts remain coaching context only.');
     var od = 0, un = 0;
     if (signed) {
       od = L.currentTuesdayWork(S.tasks, t0).filter(function (t) { return owner(t) && isOpen(t) && L.workDueDate(t) < t0; }).length; if (od) bott.push(od + ' overdue client calls across the team');
       un = unassignedActiveLoans().length; if (un) bott.push(un + ' active loans need an LP owner');
     }
     if (sc && sc.some(function (x) { return !x; })) bott.push(sc.filter(function (x) { return !x; }).length + ' LP scorecards not entered this week');
-    var stages = started && fun ? [
-      ['Relationship lead to 1003', relationshipFunnel.leadToApp, 80, 'Review relationship leads without an application and assign each a next contact date.'],
-      ['Application to preapproval', fun.appToPre, 55, 'Review applications awaiting preapproval and assign owners for missing items.'],
-      ['Preapproval to contract', fun.preToContract, curQ === 1 && per !== 'year' ? 60 : 65, 'Review preapproved buyers and assign one concrete follow-up per buyer.'],
-      ['Contract to funding', fun.contractToFunded, 75, 'Review open contracts and assign next actions for closing blockers.']
+    var stages = started && relationshipFunnel ? [
+      ['Recorded relationship lead to 1003 (CRM subset)',relationshipFunnel.leadToApp,80,'Review recorded relationship leads without an application and assign a dated next contact.']
     ] : [];
     var gap = stages.filter(function (stage) { return stage[1] !== null && stage[1] < stage[2]; })
       .sort(function (a, b) { return (b[2] - b[1]) - (a[2] - a[1]); })[0];
@@ -2203,6 +2200,7 @@
       '<div class="cx-tabs">' + [['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']].map(function (p) { return '<button type="button" class="cx-tab' + (per === p[0] ? ' on' : '') + '" data-per="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div></div>' +
       (S.tier ? syncLine() : '') +
       weeklyFocus +
+      '<div class="cx-card"><h3>Q1 daily huddle · through March 31</h3><p class="cx-note">550 unique relationship leads (42.3/week), 450 all-source file starts (34.6/week), 80 dated fundings; build to 120 Q2 fundings. Check both intake measures through the same reporting date. CRM has partial source coverage and Encompass start events are not yet supplied.</p><p class="cx-note">When leads lag, name the partners or clients to contact. When starts lag, assign leads, protected calling time and completed 1003 target; verify at the next huddle.</p></div>' +
       '<details class="cx-supporting" data-plan-forecast' + (forecastOpen ? ' open' : '') + '><summary>Funding forecast</summary>' +
       fundingForecast(range, t0, funded ? funded.filter(function (loan) { return loan.closed_date <= t0; }).length : null, fundTarget) + '</details>' +
       '<details class="cx-supporting" data-plan-details' + (planDetailsOpen ? ' open' : '') + '><summary>Goals, referrals &amp; detailed results</summary>' + executionThisWeek(t0) +
@@ -2211,27 +2209,28 @@
       (t0 < y + '-01-01' ? '<p class="cx-note">2027 target reporting starts January 1.</p>' : '') +
       '<div class="cx-tiles">' +
       planTile('Funded loans', ns(funded ? funded.length : null), paceFoot(fp, 'fundings') + (per === 'year' ? ' · stretch ' + P.fundings.stretch : ''), nsCls(!!funded, 'hero'), signed ? 'plan-funded' : null) +
-      planTile('Unique relationship leads', sources ? ns(sources.relationship.length) : 'Data unavailable', 'Target ' + leadTarget + ' · Classified Velocify leads', nsCls(!!sources)) +
+      planTile('Recorded relationship leads', sources ? ns(sources.relationship.length) : 'Data unavailable', 'Target ' + leadTarget + ' · CRM subset; full six-source coverage not verified', nsCls(!!sources)) +
       planTile('Advertising leads', sources ? ns(sources.advertising.length) : 'Data unavailable', 'Recorded advertising sources' + (sources && started ? ' · ' + sources.unclassified.length + ' leads need source review' : ''), nsCls(!!sources)) +
-      planTile('Encompass file starts', 'Source needed', 'Target ' + startTarget + ' · Needs an Encompass export with loan number and file-start date', 'is-na') +
+      planTile('Encompass file starts', 'Source needed', 'Target ' + startTarget + ' · All-source dated 1003 starts; needs Encompass event report', 'is-na') +
       planTile('CCR introductions', ns(ccr ? ccr.named.length : null), 'Target ' + refTarget + ' unique' + (refFunded ? ' · ' + refFunded + ' funded' : '') + (ccr ? ' · ' + ccr.asked.length + ' requests' : ''), nsCls(!!ccr), signed ? 'plan-ccr' : null) +
       planTile('PCR introductions', ns(pcr ? pcr.named.length : null), 'Target ' + refTarget + ' unique' + (refFunded ? ' · ' + refFunded + ' funded' : '') + (pcr ? ' · ' + pcr.asked.length + ' requests' : ''), nsCls(!!pcr), signed ? 'plan-pcr' : null) +
       '</div>' +
       '<details class="cx-supporting"><summary>Funding sources and conversion</summary>' +
-      '<div class="cx-split"><div class="cx-card"><h3>Funding by source · ' + esc(periodLabel) + '</h3><div class="cx-scroll" style="margin-top:12px"><table class="cx-t"><thead><tr><th>Source</th><th class="cx-num">Target</th><th class="cx-num">Actual</th></tr></thead><tbody>' + sourceRows +
-      '<tr><td><b>Committed total</b></td><td class="cx-num"><b>' + fundTarget + '</b></td><td class="cx-num"><b>' + (funded === null ? '—' : started ? funded.length : '—') + '</b></td></tr></tbody></table></div>' +
-      (funded && unclassified && started ? '<div class="cx-warn" style="margin-top:8px">Needs reconciliation: ' + unclassified + ' funded loans have no source category yet.</div>' : '') +
+      '<div class="cx-split"><div class="cx-card"><h3>Funding by source · ' + esc(periodLabel) + '</h3><div class="cx-scroll" style="margin-top:12px"><table class="cx-t"><thead><tr><th>Source</th><th class="cx-num">Annual target</th><th class="cx-num">Period actual</th></tr></thead><tbody>' + sourceRows +
+      '<tr><td><b>Committed total</b></td><td class="cx-num"><b>' + P.fundings.annual + '</b></td><td class="cx-num"><b>' + (funded === null ? '—' : started ? funded.length : '—') + '</b></td></tr></tbody></table></div>' +
+      (funded && unclassified && started ? '<div class="cx-warn" style="margin-top:8px">Needs reconciliation: ' + unclassified + ' funded loans have no recognized plan source category yet.</div>' : '') +
       '<p class="cx-note" style="margin-top:8px">Returning past clients (own financing) and past-client referrals (introducing someone else) are separate sources.</p></div>' +
       '<div class="cx-card"><h3>Conversion funnel</h3><div class="cx-scroll" style="margin-top:12px"><table class="cx-t"><thead><tr><th>Stage</th><th class="cx-num">Plan</th><th class="cx-num">Actual</th><th>Source</th></tr></thead><tbody>' +
-      cvRow('Relationship lead to 1003', relationshipFunnel ? relationshipFunnel.leadToApp : null, '80%+', 'Velocify relationship cohort') + cvRow('Application start to preapproval', fun ? fun.appToPre : null, '55%', 'Velocify cohort') +
-      cvRow('Preapproval to contract', fun ? fun.preToContract : null, per === 'quarter' && curQ === 1 ? '60% (Q1)' : '65%', 'Velocify cohort') + cvRow('Contract to funding', fun ? fun.contractToFunded : null, '75%', 'Velocify cohort') +
+      cvRow('Relationship lead to 1003', relationshipFunnel ? relationshipFunnel.leadToApp : null, '80%+', 'Velocify recorded relationship cohort; partial source coverage') + cvRow('File start to preapproval', null, '55% (60% stretch)', 'Dated in-period Encompass events needed') +
+      cvRow('Preapproval to contract', null, per !== 'year' && curQ === 1 ? '60% (Q1)' : '65%', 'Dated in-period Encompass events needed') + cvRow('Contract to funding', null, '75%', 'Dated in-period Encompass events needed') +
       cvRow('Referral introduction to funding', ccr && (ccr.named.length + pcr.named.length) ? Math.round(100 * (ccr.namedFunded.length + pcr.namedFunded.length) / (ccr.named.length + pcr.named.length)) : null, '25% modeled', 'LP referral status') +
-      '</tbody></table></div><p class="cx-note" style="margin-top:8px">Cohort rates use each lead\'s current Velocify status (actual, not projected). Daniel\'s goal of 30%+ of clients generating referrals is a separate measure from the 25% modeled yield.</p></div></div></details>' +
+      '</tbody></table></div><p class="cx-note" style="margin-top:8px">The operating plan uses in-period event counts (including fundings from earlier starts). Current-status Velocify cohorts are coaching context, not official conversion actuals. The 80%+ referred-lead benchmark has a different denominator from the 75.3% blended starts estimate.</p></div></div></details>' +
       '<details class="cx-supporting"><summary>Relationships, issues and data sources</summary><div class="cx-split"><div class="cx-card"><h3>Realtor relationships</h3>' + (rel ? '<div class="cx-scroll" style="margin-top:12px"><table class="cx-t"><thead><tr><th>Measure</th><th class="cx-num">Now</th><th class="cx-num">Q1</th><th class="cx-num">Year-end</th><th class="cx-num">Remaining</th></tr></thead><tbody>' +
-        '<tr><td>A-level incl. Channel</td><td class="cx-num">' + (rel.tiers.A + rel.tiers.Channel) + '</td><td class="cx-num">21</td><td class="cx-num">25</td><td class="cx-num">' + Math.max(0, 25 - rel.tiers.A - rel.tiers.Channel) + '</td></tr>' +
-        '<tr><td>Channel within A</td><td class="cx-num">' + rel.tiers.Channel + '</td><td class="cx-num">2</td><td class="cx-num">5</td><td class="cx-num">' + Math.max(0, 5 - rel.tiers.Channel) + '</td></tr>' +
-        '<tr><td>B-level</td><td class="cx-num">' + rel.tiers.B + '</td><td class="cx-num">24</td><td class="cx-num">35</td><td class="cx-num">' + Math.max(0, 35 - rel.tiers.B) + '</td></tr>' +
-        '<tr><td>Active relationships (lead or close in 90 days)</td><td class="cx-num">' + rel.rolling + '</td><td class="cx-num">—</td><td class="cx-num">200</td><td class="cx-num">' + Math.max(0, 200 - rel.rolling) + '</td></tr></tbody></table></div><p class="cx-note" style="margin-top:8px">Rolling 12-month closings from shared Power BI profiles: Channel 10+, A 4–9, B 2–3. Channel counts once within A.</p>'
+        '<tr><td>A-level incl. Channel</td><td class="cx-num">' + (rel.A===null?'Unavailable':rel.A) + '</td><td class="cx-num">21</td><td class="cx-num">25</td><td class="cx-num">' + (rel.A===null?'—':Math.max(0, 25 - rel.A)) + '</td></tr>' +
+        '<tr><td>Channel within A</td><td class="cx-num">' + (rel.Channel===null?'Unavailable':rel.Channel) + '</td><td class="cx-num">2</td><td class="cx-num">5</td><td class="cx-num">' + (rel.Channel===null?'—':Math.max(0, 5 - rel.Channel)) + '</td></tr>' +
+        '<tr><td>B-level</td><td class="cx-num">' + (rel.B===null?'Unavailable':rel.B) + '</td><td class="cx-num">24</td><td class="cx-num">35</td><td class="cx-num">' + (rel.B===null?'—':Math.max(0, 35 - rel.B)) + '</td></tr>' +
+        '<tr><td>A-level plus B</td><td class="cx-num">' + (rel.AplusB===null?'Unavailable':rel.AplusB) + '</td><td class="cx-num">45</td><td class="cx-num">60</td><td class="cx-num">' + (rel.AplusB===null?'—':Math.max(0,60-rel.AplusB)) + '</td></tr>' +
+        '<tr><td>Active relationships (lead or close in 90 days)</td><td class="cx-num">' + (rel.active===null?'Unavailable':rel.active) + '</td><td class="cx-num">—</td><td class="cx-num">200</td><td class="cx-num">' + (rel.active===null?'—':Math.max(0, 200 - rel.active)) + '</td></tr></tbody></table></div><p class="cx-note" style="margin-top:8px">Rolling 12-month closings from shared Power BI profiles: Channel 10+, A 4–9, B 2–3. Channel counts once within A. ' + rel.missingDates + ' profiles have no usable activity date; ' + rel.missingCloses + ' have no trailing-year closing count.</p>'
         : '<div class="cx-empty" style="margin-top:12px">' + (!S.ext ? 'Loading Power BI profiles…' : 'Data unavailable: Power BI profiles could not be read.') + '</div>') + '</div>' +
       '<div class="cx-card"><h3>Key operational bottlenecks</h3><div class="cx-list cx-small" style="margin-top:12px">' + (bott.length ? bott.map(function (b) { return '<div>• ' + esc(b) + '</div>'; }).join('') : '<div class="cx-muted">' + (signed ? 'None flagged from verified data.' : 'Unlock to see team bottlenecks.') + '</div>') + '</div>' +
       '<h3 style="margin-top:16px">Data freshness</h3><div class="cx-list cx-small" style="margin-top:8px">' +
