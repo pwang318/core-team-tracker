@@ -1,0 +1,30 @@
+/* Phone-only layout for the same live snapshot, worklists and scorecard inputs. */
+@media (max-width:620px) {
+  #view-snapshot #lp-v2-team-roster { min-width:0; max-width:100%; }
+  #view-snapshot .ct-team-table { display:block; width:100%; min-width:0; }
+  #view-snapshot .ct-team-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  #view-snapshot .ct-team-table tbody { display:grid; gap:10px; width:100%; }
+  #view-snapshot .ct-team-table tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 12px; padding:12px; border:1px solid #d6e2e9; border-radius:10px; background:white; }
+  #view-snapshot .ct-team-table td { min-width:0; padding:7px 0; border-bottom:0; text-align:left; font-size:14px; overflow-wrap:anywhere; }
+  #view-snapshot .ct-team-table td:first-child { grid-column:1/-1; padding-top:0; border-bottom:1px solid #e4ecef; font-size:16px; }
+  #view-snapshot .ct-team-table td[data-mobile-label]::before { content:attr(data-mobile-label); display:block; font-size:11px; font-weight:600; color:#52677c; margin-bottom:3px; }
+  #view-snapshot .ct-team-table td:last-child { grid-column:1/-1; padding:0; }
+  #view-snapshot .ct-team-table td:last-child button { width:100%; min-height:44px; margin:0; }
+  #view-snapshot .ct-live-card, #view-snapshot .ct-gate, #view-snapshot #ct-amanda-snapshot { min-width:0; overflow-wrap:anywhere; }
+  #view-scorecards #lpsc-edit-wrap { min-width:0; }
+  #view-scorecards .lpsc-mobile-metric-head { flex-wrap:wrap; gap:5px; }
+  #view-scorecards .lpsc-mobile-metric-head span { text-align:left; overflow-wrap:anywhere; }
+  #view-scorecards .lpsc-mobile-days input { min-height:44px; font-size:16px; }
+  #view-scorecards #lpsc-tabs button, #view-scorecards #lpsc-edit-wrap button { min-height:44px; }
+  #view-scorecards #lpsc-edit-wrap > div { min-width:0; }
+  #view-scorecards #lpsc-edit-wrap button { white-space:normal; }
+  #view-lp #core-today .cx-btn, #view-lp #core-today button[data-open-task] { min-height:44px; }
+}
+@media (min-width:390px) and (max-width:620px) {
+  #view-scorecards .lpsc-mobile-days { grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; }
+}
+@media (max-width:389px) {
+  #view-scorecards .lpsc-mobile-days { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  #view-scorecards #lpsc-edit-body { padding:9px!important; }
+  #view-scorecards .lpsc-mobile-metric { padding:10px; }
+}

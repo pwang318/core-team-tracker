@@ -400,6 +400,28 @@ const taskId = async (loan, type) => (await db('select id from core_tasks where 
       await step(label + ' opens assigned Tuesday work, the call drawer, and management views without overflow', async () => {
         const mobile = await visit(devices[label] || { ...devices['iPhone 13'], viewport: { width: 320, height: 700 } });
         const page = mobile.page;
+        await nav(page, 'snapshot');
+        await page.locator('#view-snapshot .ct-team-table [data-lp-open="Karen"]').waitFor({state:'visible'});
+        await noHorizontalOverflow(page);
+        const roster=page.locator('#view-snapshot .ct-team-table');
+        assert.equal(await roster.locator('tbody tr').count(),6,'All six LPs remain visible');
+        assert(await roster.locator('td[data-mobile-label]').count()>=24,'Every metric has a phone label');
+        assert(await roster.evaluate(e=>e.scrollWidth<=e.clientWidth+2),'Roster cards fit without sideways scrolling');
+        await roster.locator('[data-lp-open="Karen"]').tap();
+        await page.locator('#core-today .cx-head').waitFor();
+        await noHorizontalOverflow(page);
+        await page.locator('#core-today [data-lp-jump="core-scorecard-card"]').tap();
+        const editor=page.locator('#view-scorecards.active .lpsc-mobile-cards');
+        await editor.waitFor({state:'visible'});
+        assert.equal(await editor.locator('.lpsc-mobile-metric').count(),4);
+        const applications=editor.locator('[data-key="apps_1003"][data-day="Mon"]');
+        await applications.fill('2');
+        assert.match(await editor.locator('#lpsc-mobile-total-apps_1003').textContent(),/2 \/ 10 · 20% · 8 left/);
+        assert(await applications.evaluate(e=>e.getBoundingClientRect().height>=44),'Touch-sized daily input');
+        assert.equal(await editor.locator('input[data-key="ccrs_received"]').count(),5);
+        await noHorizontalOverflow(page);
+        await page.getByRole('button',{name:'Save changes',exact:true}).tap();
+        await page.waitForFunction(()=>/Saved/.test(document.querySelector('#lpsc-save-msg').textContent));
         await openLp(page, 'Karen');
         await noHorizontalOverflow(page);
         await page.tap('#core-today [data-lp-jump="core-lp-tuesday"]');
