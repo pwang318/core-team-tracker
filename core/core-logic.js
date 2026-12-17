@@ -12,6 +12,9 @@
   'use strict';
 
   var LPS = ['Gavin', 'Karen', 'Osgood', 'Jordan', 'Said', 'Isaak'];
+  // Departed LPs stay in LPS so historical loans and tasks keep their attribution; they leave every active screen.
+  var DEPARTED_LPS = ['Jordan'];
+  var ACTIVE_LPS = LPS.filter(function (lp) { return DEPARTED_LPS.indexOf(lp) < 0; });
   var LP2S = ['Gavin', 'Karen', 'Osgood', 'Jordan', 'Said'];
   var TZ = 'America/New_York';
 
@@ -679,7 +682,7 @@
   }
 
   return {
-    LPS: LPS, LP2S: LP2S, TZ: TZ, PLAN: PLAN, TASK_TYPES: TASK_TYPES, CHECKS: CHECKS, SCRIPT_NOTES: SCRIPT_NOTES,
+    LPS: LPS, ACTIVE_LPS: ACTIVE_LPS, DEPARTED_LPS: DEPARTED_LPS, LP2S: LP2S, TZ: TZ, PLAN: PLAN, TASK_TYPES: TASK_TYPES, CHECKS: CHECKS, SCRIPT_NOTES: SCRIPT_NOTES,
     REFERRAL_7_DAYS: REFERRAL_7_DAYS, REFERRAL_12_MONTHS: REFERRAL_12_MONTHS,
     REFERRAL_RESPONSES: REFERRAL_RESPONSES, BORROWER_OUTCOMES: BORROWER_OUTCOMES, AGENT_OUTCOMES: AGENT_OUTCOMES,
     todayIso: todayIso, isoOfInstant: isoOfInstant, addDays: addDays, daysBetween: daysBetween, tuesdayOf: tuesdayOf,

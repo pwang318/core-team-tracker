@@ -227,8 +227,8 @@ const taskId = async (loan, type) => (await db('select id from core_tasks where 
     const g = await visit({ viewport: { width: 1366, height: 900 } });
     const pg = g.page;
     await step('Plain public URL opens assigned work and scorecard entry point for all tracker LP pages', async () => {
-      const knownLoans = { Gavin: '99100000002', Karen: '99100000004', Osgood: '99100000007', Jordan: '99100000008', Said: '99100000009' };
-      for (const lp of L.LPS) {
+      const knownLoans = { Gavin: '99100000002', Karen: '99100000004', Osgood: '99100000007', Said: '99100000009' };
+      for (const lp of L.ACTIVE_LPS) {
         await openLp(pg, lp);
         if (knownLoans[lp]) {
           const assigned = await taskId(knownLoans[lp], 'tuesday');
@@ -404,8 +404,9 @@ const taskId = async (loan, type) => (await db('select id from core_tasks where 
         await page.locator('#view-snapshot .ct-team-table [data-lp-open="Karen"]').waitFor({state:'visible'});
         await noHorizontalOverflow(page);
         const roster=page.locator('#view-snapshot .ct-team-table');
-        assert.equal(await roster.locator('tbody tr').count(),6,'All six LPs remain visible');
-        assert(await roster.locator('td[data-mobile-label]').count()>=24,'Every metric has a phone label');
+        assert.equal(await roster.locator('tbody tr').count(),L.ACTIVE_LPS.length,'All active LPs remain visible');
+        assert.equal(await roster.locator('[data-lp-open="Jordan"]').count(),0,'Departed LP is not on the active roster');
+        assert(await roster.locator('td[data-mobile-label]').count()>=L.ACTIVE_LPS.length*4,'Every metric has a phone label');
         assert(await roster.evaluate(e=>e.scrollWidth<=e.clientWidth+2),'Roster cards fit without sideways scrolling');
         await roster.locator('[data-lp-open="Karen"]').tap();
         await page.locator('#core-today .cx-head').first().waitFor();
@@ -481,8 +482,11 @@ const taskId = async (loan, type) => (await db('select id from core_tasks where 
     fs.writeFileSync(path.join(OUT, 'regression.json'), JSON.stringify({ before, after }, null, 1));
     await step('Regression: existing destinations, LP pages and scorecard entry points still open', async () => {
       const mergedViews = { 'lp-conversion': 'view-leads', 'partner-growth': 'view-leads', income: 'view-file-integrity' };
-      assert.deepEqual(after.out, { ...before.out, ...mergedViews });
-      for (const lp of L.LPS) assert.ok(after.out['sc-' + lp].inputs > 0, 'scorecard fields for ' + lp);
+      // Every destination still opens where it did. Scorecard field counts changed with the 2027 scorecard,
+      // so scorecards are checked for editable fields rather than an exact count; departed LPs are excluded.
+      const shape = out => Object.fromEntries(Object.entries(out).filter(([k]) => !L.DEPARTED_LPS.some(lp => k === 'sc-' + lp)).map(([k, v]) => [k, /^sc-/.test(k) ? { view: v.view, edit: v.edit, inputs: v.inputs > 0 } : v]));
+      assert.deepEqual(shape(after.out), shape({ ...before.out, ...mergedViews }));
+      for (const lp of L.ACTIVE_LPS) assert.ok(after.out['sc-' + lp].inputs > 0, 'scorecard fields for ' + lp);
     });
     await step('Regression: no new page errors compared with the current production file', async () => {
       assert.deepEqual(after.errs.filter(e => !before.errs.includes(e)), []);
