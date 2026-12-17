@@ -10,8 +10,11 @@
     ['spoke', 'Spoke with buyer'], ['voicemail', 'Left voicemail'], ['no_answer', 'No answer'], ['text_email', 'Text/email sent'],
     ['not_looking', 'No longer looking'], ['other_lender', 'Working with another lender']
   ];
+  // Call outcomes with the buyer's agent (realtor), recorded separately from the buyer's.
+  var AGENT_OUTCOMES = [['spoke', 'Spoke with agent'], ['voicemail', 'Left voicemail'], ['no_answer', 'No answer'], ['text_email', 'Text/email sent']];
   var ATTEMPTED = ['voicemail', 'no_answer', 'text_email'], RESOLVING = ['not_looking', 'other_lender'];
   function outcomeLabel(k) { for (var i = 0; i < OUTCOMES.length; i++) if (OUTCOMES[i][0] === k) return OUTCOMES[i][1]; return 'Not contacted'; }
+  function agentOutcomeLabel(k) { for (var i = 0; i < AGENT_OUTCOMES.length; i++) if (AGENT_OUTCOMES[i][0] === k) return AGENT_OUTCOMES[i][1]; return 'Not contacted'; }
 
   // Same as public.core_pab_key: "Sample,  Ava " -> "sample, ava".
   function key(name) {
@@ -110,14 +113,14 @@
   }
 
   // Outreach state of one buyer. The only place these rules live (public.core_pab_summary mirrors them).
-  //   completed = at least one outreach attempt (not necessarily a conversation); remaining = none yet
-  //   contacted = spoke with the buyer; resolved = no longer looking / working with another lender
+  //   completed = at least one outreach attempt to the buyer or the agent (not necessarily a conversation); remaining = none yet
+  //   contacted = spoke with the buyer; agentContacted = spoke with the agent; resolved = no longer looking / other lender
   //   followUp  = not resolved and (attempted without speaking to the buyer, or a follow-up date is set)
   //   overdue   = follow-up date before today
   function state(b, todayIso) {
-    var attempted = Number(b.attempts || 0) > 0, resolved = !!b.closed, spoke = !!b.ever_spoke;
+    var attempted = Number(b.attempts || 0) + Number(b.agent_attempts || 0) > 0, resolved = !!b.closed, spoke = !!b.ever_spoke;
     var followUp = !resolved && ((attempted && !spoke) || !!b.follow_up_date);
-    return { attempted: attempted, remaining: !attempted, contacted: spoke, resolved: resolved, followUp: followUp,
+    return { attempted: attempted, remaining: !attempted, contacted: spoke, agentContacted: !!b.agent_ever_spoke, resolved: resolved, followUp: followUp,
       overdue: followUp && !!b.follow_up_date && !!todayIso && b.follow_up_date < todayIso, preapproval: !!b.new_preapproval_sent };
   }
   // Short status for a buyer card ({key, text, date}).
@@ -126,14 +129,17 @@
     if (s.resolved) return { key: 'resolved', text: 'Outreach resolved · ' + outcomeLabel(b.last_outcome) };
     if (s.overdue) return { key: 'overdue', text: 'Follow-up overdue', date: b.follow_up_date };
     if (s.followUp && b.follow_up_date) return { key: 'followup', text: 'Follow-up', date: b.follow_up_date };
-    if (s.followUp) return { key: 'followup', text: 'Follow-up needed · ' + outcomeLabel(b.last_outcome) };
+    if (s.followUp) return { key: 'followup', text: 'Follow-up needed · ' + (b.last_outcome ? outcomeLabel(b.last_outcome) : 'buyer not reached yet') };
     if (s.contacted) return { key: 'contacted', text: 'Spoke with buyer' };
     return { key: 'remaining', text: 'Not contacted' };
   }
+  // Agent part of the status, or null when nobody called the agent yet.
+  function agentStatusOf(b) { return b.agent_last_outcome ? 'Agent: ' + agentOutcomeLabel(b.agent_last_outcome) : null; }
   function buckets(list, todayIso) {
-    var B = { all: [], remaining: [], completed: [], contacted: [], followup: [], overdue: [], resolved: [], preapproval: [], attempts: 0 };
+    var B = { all: [], remaining: [], completed: [], contacted: [], agentContacted: [], followup: [], overdue: [], resolved: [], preapproval: [], attempts: 0 };
     (list || []).forEach(function (b) {
-      var s = state(b, todayIso); B.all.push(b); B.attempts += Number(b.attempts || 0);
+      var s = state(b, todayIso); B.all.push(b); B.attempts += Number(b.attempts || 0) + Number(b.agent_attempts || 0);
+      if (s.agentContacted) B.agentContacted.push(b);
       if (s.remaining) B.remaining.push(b); else B.completed.push(b);
       if (s.contacted) B.contacted.push(b); if (s.followUp) B.followup.push(b); if (s.overdue) B.overdue.push(b);
       if (s.resolved) B.resolved.push(b); if (s.preapproval) B.preapproval.push(b);
@@ -152,6 +158,6 @@
     }
     return list.slice().sort(function (a, b) { return rank(a).localeCompare(rank(b)) || String(a.borrower_name).localeCompare(String(b.borrower_name)); });
   }
-  return { ACTIVE_LPS: ACTIVE_LPS, OUTCOMES: OUTCOMES, ATTEMPTED: ATTEMPTED, RESOLVING: RESOLVING, outcomeLabel: outcomeLabel, statusOf: statusOf, key: key, lpShort: lpShort,
+  return { ACTIVE_LPS: ACTIVE_LPS, OUTCOMES: OUTCOMES, AGENT_OUTCOMES: AGENT_OUTCOMES, agentOutcomeLabel: agentOutcomeLabel, agentStatusOf: agentStatusOf, ATTEMPTED: ATTEMPTED, RESOLVING: RESOLVING, outcomeLabel: outcomeLabel, statusOf: statusOf, key: key, lpShort: lpShort,
     parseWorkbook: parseWorkbook, assignment: assignment, state: state, buckets: buckets, sortForWork: sortForWork, iso: iso };
 });

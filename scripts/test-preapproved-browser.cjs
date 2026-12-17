@@ -4,7 +4,8 @@
 //   createdb core_pab_browser && psql -X -d core_pab_browser -v ON_ERROR_STOP=1 -f scripts/e2e/seed.sql \
 //     -f supabase/migrations/20261215154932_core_exact_lp_roster_and_unknown_review.sql \
 //     -f supabase/migrations/20261217150000_core_postclose_call_campaigns.sql \
-//     -f supabase/migrations/20261217200000_core_preapproved_buyers.sql -f supabase/migrations/20261217220000_core_pab_simplify.sql
+//     -f supabase/migrations/20261217200000_core_preapproved_buyers.sql -f supabase/migrations/20261217220000_core_pab_simplify.sql \
+//     -f supabase/migrations/20261217230000_core_pab_agent_outcomes.sql
 //   PGURL=postgres://user:pass@127.0.0.1/core_pab_browser node scripts/e2e/mock-supabase.cjs 54329 &
 //   MOCK_PORT=54329 NODE_PATH=scripts/e2e/node_modules CHROME=/usr/bin/google-chrome node scripts/test-preapproved-browser.cjs
 const { chromium } = require('playwright'), XLSX = require('xlsx');
@@ -134,9 +135,12 @@ function iso(d) { return new Date(Date.now() + d * 864e5 - new Date().getTimezon
       assert.ok(!/Karen/.test(text), 'LP name is not repeated inside the list (it is in the page heading)');
       const ava = card(panel, 'Sample, Ava');
       const at = norm(await ava.textContent());
-      assert.ok(/^Sample, Ava ?Not contacted ?555-0199 ?Realtor: Agent Ava ?\$300,000 Conventional/.test(at), 'compact card: ' + at);
+      assert.ok(/^Sample, Ava ?Not contacted ?555-0199 ?Realtor: Agent Ava 555-0101 ?\$300,000 Conventional/.test(at), 'compact card: ' + at);
       assert.equal(await ava.locator('a[href="tel:5550199"]').count(), 1, 'clickable buyer phone');
       assert.deepEqual(await ava.locator('[data-pab-outcome] option').allTextContents(), OUTCOMES);
+      assert.deepEqual(await ava.locator('[data-pab-agent-outcome] option').allTextContents(), ['Select outcome', 'Spoke with agent', 'Left voicemail', 'No answer', 'Text/email sent']);
+      assert.equal(await ava.locator('.pab-r2 a[href="tel:5550101"]').count(), 1, 'clickable agent phone on the card');
+      assert.equal(await card(panel, 'Sample, Ben').locator('[data-pab-agent-outcome]').count(), 0, 'no agent dropdown without a realtor on file');
       assert.equal(await ava.locator('.pab-form').count(), 0, 'form hidden until an outcome is selected');
       assert.equal(await panel.locator('details').count(), 2, 'one Details section per card');
       // Selecting an outcome does not save or move the buyer.
@@ -176,6 +180,14 @@ function iso(d) { return new Date(Date.now() + d * 864e5 - new Date().getTimezon
       text = norm(await a2.textContent());
       for (const s of ['Left voicemail · Karen', 'Left message about rates', '555-0101', 'ava.agent@example.test', 'Original pre-approval', 'Outreach history'])
         assert.ok(text.includes(s), 'Details after refresh shows ' + s + ': ' + text);
+      // Agent outcome on its own: recorded separately; the buyer stays in Follow-ups (not a buyer conversation).
+      await a2.locator('[data-pab-agent-outcome]').selectOption('spoke');
+      await card(panel, 'Sample, Ava').locator('[data-pab-save]').click();
+      await page.waitForFunction(() => /Agent: Spoke with agent/.test((document.querySelector('#core-lp-preapproved') || {}).textContent || ''), null, { timeout: 10000 });
+      assert.equal(hooks.saves[hooks.saves.length - 1].agent_outcome, 'spoke');
+      assert.ok(!('outcome' in hooks.saves[hooks.saves.length - 1]), 'agent-only save has no buyer outcome');
+      assert.match((await panel.locator('.pab-filter').allTextContents()).join(' '), /Follow-ups \(1\)/, 'buyer still to be reached');
+      a2 = card(panel, 'Sample, Ava');
       // Update notes / follow-up / pre-approval without recording an attempt; make the follow-up overdue.
       await a2.locator('[data-pab-update]').click();
       const f2 = card(panel, 'Sample, Ava').locator('.pab-form');
@@ -208,7 +220,7 @@ function iso(d) { return new Date(Date.now() + d * 864e5 - new Date().getTimezon
       await page.reload(); await page.waitForFunction(() => window.CoreApp && CoreApp.state.loadedAt && window.CorePAB, null, { timeout: 20000 });
       panel = await openPanel(page, 'Karen');
       await filter(panel, 'all');
-      assert.match(norm(await card(panel, 'Sample, Ava').textContent()), /Spoke with buyer ?New pre-approval sent/);
+      assert.match(norm(await card(panel, 'Sample, Ava').textContent()), /Spoke with buyer ?Agent: Spoke with agent ?New pre-approval sent/);
       await page.screenshot({ path: path.join(os.tmpdir(), 'pab2-desktop.png') });
       // Other LP lists still work.
       await page.locator('[data-lp-back]').first().click();
@@ -250,11 +262,11 @@ function iso(d) { return new Date(Date.now() + d * 864e5 - new Date().getTimezon
       }
       assert.ok(shown, 'management view opens');
       const head = (await cmd.locator('table.cx-t').first().locator('thead th').allTextContents()).join('|');
-      assert.equal(head, 'LP|Assigned|Remaining|Completed|Outreach attempts|Successful contacts|Follow-ups|Overdue|New pre-approvals|Outreach resolved');
+      assert.equal(head, 'LP|Assigned|Remaining|Completed|Outreach attempts|Successful contacts|Agent conversations|Follow-ups|Overdue|New pre-approvals|Outreach resolved');
       const row = lp => cmd.locator('table.cx-t').first().locator('tr', { hasText: lp }).first().locator('td').allTextContents();
-      // Karen: Ava (voicemail, spoke; pre-approval) + Ben (other lender) -> 3 attempts.
-      assert.deepEqual(await row('Karen'), ['Karen', '2', '0', '2', '3', '1', '0', '0', '1', '1']);
-      assert.deepEqual(await row('Osgood'), ['Osgood', '4', '3', '1', '1', '0', '1', '0', '0', '0']);
+      // Karen: Ava (voicemail, agent spoke, spoke; pre-approval) + Ben (other lender) -> 4 attempts.
+      assert.deepEqual(await row('Karen'), ['Karen', '2', '0', '2', '4', '1', '1', '0', '0', '1', '1']);
+      assert.deepEqual(await row('Osgood'), ['Osgood', '4', '3', '1', '1', '0', '0', '1', '0', '0', '0']);
       await cmd.locator('[data-pab-m="Karen|resolved"]').click();
       await page.locator('#pab-mgmt-list').waitFor();
       assert.match(norm(await page.locator('#pab-mgmt-list').textContent()), /Karen · Outreach resolved · 1.*Sample, Ben/);
@@ -278,7 +290,7 @@ function iso(d) { return new Date(Date.now() + d * 864e5 - new Date().getTimezon
         shown = await p2.waitForFunction(() => { const v = document.querySelector('#view-core-command.active'); return v && /Counts only/.test(v.textContent); }, null, { timeout: 5000 }).then(() => true, () => false);
       }
       assert.ok(shown, 'counts-only view opens');
-      assert.deepEqual(await p2.locator('#view-core-command table.cx-t').first().locator('tr', { hasText: 'Karen' }).first().locator('td').allTextContents(), ['Karen', '2', '0', '2', '3', '1', '0', '0', '1', '1'], 'server summary = browser counts');
+      assert.deepEqual(await p2.locator('#view-core-command table.cx-t').first().locator('tr', { hasText: 'Karen' }).first().locator('td').allTextContents(), ['Karen', '2', '0', '2', '4', '1', '1', '0', '0', '1', '1'], 'server summary = browser counts');
       console.log('preapproved: management reporting passed');
       await c2.close();
     }

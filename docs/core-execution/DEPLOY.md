@@ -112,6 +112,10 @@ and 30/60/90-day calls; no scorecard changes.
   one attempt), worklists Remaining (default) / Follow-ups / All Buyers, compact cards, one outcome dropdown. Choosing an
   outcome opens notes, follow-up date, New pre-approval sent and Save; nothing is saved until Save (`core_pab_api` action
   `save`, one transaction). "Update notes / follow-up" saves without recording an outreach attempt.
+* Each card has a Buyer outcome and an Agent (realtor) outcome (Spoke with agent, Left voicemail, No answer,
+  Text/email sent), saved together or separately (`20261217230000_core_pab_agent_outcomes.sql`). An agent call counts as
+  outreach (Completed) but not as a buyer conversation, so the buyer stays in Follow-ups until reached. Management shows
+  Agent conversations next to Successful contacts.
 * Rules (one place: `core/preapproved-logic.js`, mirrored by `core_pab_summary`): Spoke with buyer = successful contact.
   Left voicemail, No answer, Text/email sent = attempts that stay in Follow-ups. A follow-up date keeps a buyer in
   Follow-ups; a date before today is overdue. No longer looking / Working with another lender = outreach resolved

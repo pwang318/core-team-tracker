@@ -75,7 +75,9 @@
   var FILTERS = [['remaining', 'Remaining'], ['followup', 'Follow-ups'], ['all', 'All Buyers']];
   function statusHtml(b) {
     var s = P.statusOf(b, todayIso());
+    var ag = P.agentStatusOf(b);
     return '<span class="pab-status s-' + s.key + '">' + esc(s.text) + (s.date ? ' ' + esc(fmtDate(s.date)) : '') + '</span>' +
+      (ag ? '<span class="pab-status ' + (b.agent_ever_spoke ? 's-contacted' : 's-agent') + '">' + esc(ag) + '</span>' : '') +
       (b.new_preapproval_sent ? '<span class="pab-status s-pa">New pre-approval sent</span>' : '');
   }
   function detailsHtml(b, opts) {
@@ -87,7 +89,7 @@
     if (opts.showLp) rows.push(['Original LPs', esc([b.source_lp1, b.source_lp2].filter(Boolean).join(' / ')) || '']);
     rows = rows.filter(function (r) { return r[1] !== '' && r[1] !== null && r[1] !== undefined; });
     var act = (b.activity || []).map(function (x) {
-      var what = x.kind === 'call' ? P.outcomeLabel(x.outcome) : x.kind === 'preapproval' ? 'New pre-approval sent: ' + (x.new_preapproval_sent ? 'Yes' : 'No') : x.kind === 'assignment' ? 'Assigned to ' + x.lp : 'Note';
+      var what = x.kind === 'call' ? 'Buyer: ' + P.outcomeLabel(x.outcome) : x.kind === 'agent_call' ? 'Agent: ' + P.agentOutcomeLabel(x.outcome) : x.kind === 'preapproval' ? 'New pre-approval sent: ' + (x.new_preapproval_sent ? 'Yes' : 'No') : x.kind === 'assignment' ? 'Assigned to ' + x.lp : 'Note';
       return '<li><b>' + esc(what) + '</b> · ' + esc(x.created_by || x.lp || '') + ' · ' + esc(fmtWhen(x.created_at)) +
         (x.follow_up_date ? ' · follow-up ' + esc(fmtDate(x.follow_up_date)) : '') + (x.notes ? '<div class="pab-note">' + esc(x.notes) + '</div>' : '') + '</li>';
     }).join('');
@@ -109,14 +111,17 @@
   function cardHtml(b, opts) {
     opts = opts || {};
     var d = drafts[b.id] || {}, busy = !!saving[b.id], editable = !!b.assigned_lp && opts.editable !== false;
-    var realtor = b.agent_name ? 'Realtor: ' + esc(b.agent_name) : '<span class="cx-muted">No realtor on file</span>';
+    var hasAgent = !!(b.agent_name || b.agent_phone || b.agent_email);
+    var realtor = hasAgent ? 'Realtor: ' + esc(b.agent_name || 'name not on file') + (b.agent_phone ? ' ' + tel(b.agent_phone) : '') : '<span class="cx-muted">No realtor on file</span>';
     var loan = [money(b.loan_amount), b.loan_type].filter(Boolean).join(' ');
     return '<article class="pab-card" data-pab-id="' + esc(b.id) + '"' + (busy ? ' aria-busy="true"' : '') + '>' +
       '<div class="pab-r1"><span class="pab-name">' + esc(b.borrower_name) + '</span>' + statusHtml(b) + '</div>' +
       '<div class="pab-r2">' + (b.borrower_phone ? tel(b.borrower_phone) : '<span class="cx-muted">No phone</span>') + '<span>' + realtor + '</span>' + (loan ? '<span>' + esc(loan) + '</span>' : '') +
       (opts.showLp ? '<span>' + (b.assigned_lp ? 'LP: ' + esc(b.assigned_lp) : '<b class="pab-bad">Needs LP</b> · ' + esc(b.assignment_issue || '')) + '</span>' : '') + '</div>' +
-      (editable ? '<div class="pab-r3"><select data-pab-outcome aria-label="Call outcome for ' + esc(b.borrower_name) + '"' + (busy ? ' disabled' : '') + '><option value="">Select outcome</option>' +
-        P.OUTCOMES.map(function (o) { return '<option value="' + o[0] + '"' + (d.outcome === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>' +
+      (editable ? '<div class="pab-r3"><label class="pab-sel"><span>Buyer</span><select data-pab-outcome aria-label="Buyer call outcome for ' + esc(b.borrower_name) + '"' + (busy ? ' disabled' : '') + '><option value="">Select outcome</option>' +
+        P.OUTCOMES.map(function (o) { return '<option value="' + o[0] + '"' + (d.outcome === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></label>' +
+        (hasAgent ? '<label class="pab-sel"><span>Agent</span><select data-pab-agent-outcome aria-label="Agent call outcome for ' + esc(b.borrower_name) + '"' + (busy ? ' disabled' : '') + '><option value="">Select outcome</option>' +
+          P.AGENT_OUTCOMES.map(function (o) { return '<option value="' + o[0] + '"' + (d.agentOutcome === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></label>' : '') +
         (d.open ? '' : '<button type="button" class="cx-link" data-pab-update>Update notes / follow-up</button>') + '</div>' +
         (d.open ? formHtml(b, d, busy) : '') : '') +
       (opts.assign || '') + detailsHtml(b, opts) + '</article>';
@@ -161,10 +166,11 @@
       var c = cardOf(e.target); if (!c) return;
       if (e.target.matches('[data-pab-fu]')) c.d.fu = e.target.value;
       if (e.target.matches('[data-pab-pa]')) c.d.pa = e.target.checked;
-      if (e.target.matches('[data-pab-outcome]')) {
-        // Selecting an outcome only opens the form; nothing is saved until Save.
-        c.d.outcome = e.target.value || null; c.d.error = null;
-        if (c.d.outcome) c.d.open = true; else if (!c.d.update) c.d.open = false;
+      if (e.target.matches('[data-pab-outcome], [data-pab-agent-outcome]')) {
+        // Selecting an outcome (buyer or agent) only opens the form; nothing is saved until Save.
+        if (e.target.matches('[data-pab-outcome]')) c.d.outcome = e.target.value || null; else c.d.agentOutcome = e.target.value || null;
+        c.d.error = null;
+        if (c.d.outcome || c.d.agentOutcome) c.d.open = true; else if (!c.d.update) c.d.open = false;
         var n = repaintCard(host, c.id, opts()); var f = n && n.querySelector('[data-pab-notes]'); if (f && c.d.open) f.focus();
       }
     });
@@ -185,17 +191,19 @@
     if (!b || saving[id]) return;  // duplicate submissions are ignored while a save is in flight
     var notes = String(d.notes || '').trim(), fu = d.fu !== undefined ? (d.fu || null) : (b.follow_up_date || null);
     var pa = d.pa !== undefined ? !!d.pa : !!b.new_preapproval_sent;
-    if (!d.outcome && !notes && fu === (b.follow_up_date || null) && pa === !!b.new_preapproval_sent) {
-      d.error = 'Nothing changed. Select an outcome, add a note, change the follow-up date or the pre-approval box.'; repaintCard(host, id, ctx.cardOpts); return;
+    if (!d.outcome && !d.agentOutcome && !notes && fu === (b.follow_up_date || null) && pa === !!b.new_preapproval_sent) {
+      d.error = 'Nothing changed. Select a buyer or agent outcome, add a note, change the follow-up date or the pre-approval box.'; repaintCard(host, id, ctx.cardOpts); return;
     }
     var payload = { buyer_id: id, lp: b.assigned_lp, notes: notes, follow_up_date: fu, new_preapproval_sent: pa };
     if (d.outcome) payload.outcome = d.outcome;
+    if (d.agentOutcome) payload.agent_outcome = d.agentOutcome;
     saving[id] = true; d.error = null; repaintCard(host, id, ctx.cardOpts);
     call('save', payload).then(function (nb) {
       if (!nb || nb.id !== id) throw new Error('The shared server did not confirm the save.');
       delete saving[id]; delete drafts[id];
       replaceBuyer(nb);  // counts and worklists move only now, after the server confirmed
-      toast((payload.outcome ? P.outcomeLabel(payload.outcome) : 'Update') + ' saved · ' + fmtWhen(new Date().toISOString()));
+      var said = [payload.outcome ? 'Buyer: ' + P.outcomeLabel(payload.outcome) : '', payload.agent_outcome ? 'Agent: ' + P.agentOutcomeLabel(payload.agent_outcome) : ''].filter(Boolean).join(' · ');
+      toast((said || 'Update') + ' saved · ' + fmtWhen(new Date().toISOString()));
       if (ctx.lp) app().renderToday(); else if (ctx.rerender) ctx.rerender();
     }).catch(function (err) {
       delete saving[id]; (drafts[id] = drafts[id] || d).error = errText(err);
@@ -229,7 +237,7 @@
   function rerenderCommand() { var v = document.getElementById('view-core-command'); if (v && v.classList.contains('active') && app().state.cmdTab === 'preapproved' && app().renderCommand) app().renderCommand(); }
   // [bucket key, label, summary key from public.core_pab_summary]
   var COLS = [['all', 'Assigned', 'assigned'], ['remaining', 'Remaining', 'remaining'], ['completed', 'Completed', 'completed'], ['attempts', 'Outreach attempts', 'attempts'],
-    ['contacted', 'Successful contacts', 'contacted'], ['followup', 'Follow-ups', 'follow_up'], ['overdue', 'Overdue', 'overdue'], ['preapproval', 'New pre-approvals', 'preapprovals'],
+    ['contacted', 'Successful contacts', 'contacted'], ['agentContacted', 'Agent conversations', 'agent_contacted'], ['followup', 'Follow-ups', 'follow_up'], ['overdue', 'Overdue', 'overdue'], ['preapproval', 'New pre-approvals', 'preapprovals'],
     ['resolved', 'Outreach resolved', 'resolved']];
   function countOf(B, k) { return k === 'attempts' ? B.attempts : B[k].length; }
   function listOf(B, k) { return k === 'attempts' ? B.completed : B[k]; }
@@ -271,7 +279,7 @@
       '<button type="button" class="cx-btn sm" data-pab-reload>Refresh</button></div>' +
       '<div class="cx-tiles" style="margin-top:12px">' + tiles + '</div>' +
       (rows ? '<div class="cx-table-wrap" style="margin-top:12px"><table class="cx-t"><thead><tr><th>LP</th>' + COLS.map(function (c) { return '<th class="cx-num">' + esc(c[1]) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' : '') +
-      '<p class="cx-note">Completed = at least one outreach attempt (not necessarily a conversation). Successful contact = spoke with the buyer. Voicemail, no answer and text/email stay in Follow-ups. No longer looking and working with another lender resolve the outreach. Every count opens its buyers.</p></div>' +
+      '<p class="cx-note">Completed = at least one outreach attempt to the buyer or the agent (not necessarily a conversation). Successful contact = spoke with the buyer; agent conversations are counted separately. Voicemail, no answer and text/email stay in Follow-ups. No longer looking and working with another lender resolve the outreach. Every count opens its buyers.</p></div>' +
       listBlock +
       '<details class="cx-card"><summary><b>Upload history</b> · ' + (M.data.imports || []).length + '</summary><div class="cx-table-wrap" style="margin-top:10px"><table class="cx-t"><thead><tr><th>When</th><th>File</th><th class="cx-num">New</th><th class="cx-num">Updated</th><th class="cx-num">Unchanged</th><th class="cx-num">Duplicates</th><th class="cx-num">Unresolved</th><th>By</th></tr></thead><tbody>' + imports + '</tbody></table></div><p class="cx-note">Upload a new spreadsheet in the Weekly Data Hub → Preapproved Buyers.</p></details></div>';
   }
@@ -386,7 +394,8 @@
       '.cx .pab-status.s-overdue{background:var(--cx-bad-soft);color:var(--cx-bad)}.cx .pab-status.s-followup{background:var(--cx-warn-soft);color:var(--cx-warn)}' +
       '.cx .pab-status.s-contacted,.cx .pab-status.s-pa{background:var(--cx-good-soft);color:var(--cx-good)}.cx .pab-status.s-remaining{background:var(--cx-purple-soft);color:var(--cx-purple)}' +
       '.cx .pab-r2{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:3px;color:var(--cx-sub);overflow-wrap:anywhere}.cx .pab-r2 a{font-weight:650}.cx .pab-bad{color:var(--cx-bad)}' +
-      '.cx .pab-r3{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:6px}.cx .pab-r3 select{width:auto;min-width:210px;min-height:36px;padding:6px 10px;font-size:13px}' +
+      '.cx .pab-r3{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:6px}.cx .pab-r3 select{width:auto;min-width:190px;min-height:36px;padding:6px 10px;font-size:13px}' +
+      '.cx .pab-sel{display:flex;align-items:center;gap:6px}.cx .pab-sel>span{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--cx-sub);min-width:42px}.cx .pab-status.s-agent{background:#F1F3F7;color:var(--cx-sub)}' +
       '.cx .pab-form{display:grid;grid-template-columns:1fr 160px auto auto;gap:6px 10px;align-items:end;margin-top:6px;padding:8px;background:var(--cx-bg);border-radius:8px}' +
       '.cx .pab-f span{display:block;font-size:11px;font-weight:650;color:var(--cx-sub);margin-bottom:2px}.cx .pab-form input[type=text],.cx .pab-form input[type=date]{min-height:36px;padding:6px 9px;font-size:13px}' +
       '.cx .pab-check{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:650;color:var(--cx-navy);min-height:36px;white-space:nowrap}.cx .pab-check input{width:18px;height:18px;accent-color:var(--cx-purple)}' +
@@ -396,7 +405,7 @@
       '.cx .pab-dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 12px;margin:6px 0}.cx .pab-dl dt{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--cx-sub);font-weight:700}.cx .pab-dl dd{margin:1px 0 0;overflow-wrap:anywhere}' +
       '.cx .pab-comments{white-space:pre-wrap;background:var(--cx-bg);border-radius:8px;padding:6px 9px;overflow-wrap:anywhere;margin-top:4px}' +
       '.cx .pab-hist{margin-top:6px}.cx .pab-hist ol{margin:4px 0 0 18px;padding:0}.cx .pab-hist li{margin:3px 0}.cx .pab-note{color:var(--cx-sub);white-space:pre-wrap}' +
-      '@media(max-width:700px){.cx .pab-form{grid-template-columns:1fr 1fr}.cx .pab-f-notes{grid-column:1/-1}.cx .pab-actions{grid-column:1/-1}.cx .pab-actions .cx-btn{flex:1}.cx .pab-r3 select{flex:1;min-width:0}.cx .pab-tile{flex-direction:column;gap:0}}';
+      '@media(max-width:700px){.cx .pab-sel{flex:1 1 100%}.cx .pab-form{grid-template-columns:1fr 1fr}.cx .pab-f-notes{grid-column:1/-1}.cx .pab-actions{grid-column:1/-1}.cx .pab-actions .cx-btn{flex:1}.cx .pab-r3 select{flex:1;min-width:0}.cx .pab-tile{flex-direction:column;gap:0}}';
     document.head.appendChild(s);
   }
   function boot() {

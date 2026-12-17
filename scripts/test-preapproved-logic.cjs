@@ -71,4 +71,13 @@ assert.ok(!list.some(x => /closed/i.test(P.statusOf(x, T).text)), 'no "Closed" s
 assert.equal(P.statusOf(list[5], T).key, 'overdue');
 assert.equal(P.statusOf(list[0], T).text, 'Not contacted');
 assert.equal(P.statusOf(list[1], T).text, 'Follow-up needed · Left voicemail');
+// Agent (realtor) outcomes: recorded separately; an agent call counts as outreach but is not a buyer conversation.
+assert.deepEqual(P.AGENT_OUTCOMES.map(o => o[1]), ['Spoke with agent', 'Left voicemail', 'No answer', 'Text/email sent']);
+const agentOnly = b({ id: 8, agent_attempts: 1, agent_last_outcome: 'spoke', agent_ever_spoke: true });
+const A = P.buckets([agentOnly], T);
+assert.deepEqual([A.completed.length, A.remaining.length, A.contacted.length, A.agentContacted.length, A.followup.length, A.attempts], [1, 0, 0, 1, 1, 1],
+  'agent conversation: completed, not a buyer contact, buyer stays in Follow-ups');
+assert.equal(P.statusOf(agentOnly, T).text, 'Follow-up needed · buyer not reached yet');
+assert.equal(P.agentStatusOf(agentOnly), 'Agent: Spoke with agent');
+assert.equal(P.agentStatusOf(list[0]), null);
 console.log('Preapproved Buyers logic tests passed');
