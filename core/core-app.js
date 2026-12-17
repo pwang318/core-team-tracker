@@ -2443,8 +2443,9 @@
       if (snapshotButton) window.lpv2Route('snapshot', snapshotButton);
     }
     if (activeKey()) loadAll(); else { loadScorecards(); renderAll(); }
-    setInterval(function () { if (!document.hidden && activeKey() && S.tier && !$('.cx-overlay')) loadAll(); }, 60000);
-    document.addEventListener('visibilitychange', function () { if (!document.hidden && activeKey() && S.loadedAt && Date.now() - S.loadedAt > 20000 && !$('.cx-overlay')) loadAll(); });
+    var pabEditing = function () { return !!(window.CorePAB && window.CorePAB.editing && window.CorePAB.editing()); };  // keep an open Preapproved Buyers form intact
+    setInterval(function () { if (!document.hidden && activeKey() && S.tier && !$('.cx-overlay') && !pabEditing()) loadAll(); }, 60000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && activeKey() && S.loadedAt && Date.now() - S.loadedAt > 20000 && !$('.cx-overlay') && !pabEditing()) loadAll(); });
     window.addEventListener('hashchange', function () { var k = readHashKey(); if (k) { setKey(k); loadAll(); } });
     window.addEventListener('storage', function (e) { if (e.key === KEY_STORE) { teamKey = e.newValue; loadAll(); } });
   }

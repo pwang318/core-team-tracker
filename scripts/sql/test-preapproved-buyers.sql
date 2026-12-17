@@ -9,8 +9,9 @@ set client_min_messages = warning;
 \i supabase/migrations/20261215154932_core_exact_lp_roster_and_unknown_review.sql
 \i supabase/migrations/20261217150000_core_postclose_call_campaigns.sql
 \i supabase/migrations/20261217200000_core_preapproved_buyers.sql
-\i supabase/migrations/20261217200000_core_preapproved_buyers.sql
-\echo 'PASS migration applies twice (idempotent)'
+\i supabase/migrations/20261217220000_core_pab_simplify.sql
+\i supabase/migrations/20261217220000_core_pab_simplify.sql
+\echo 'PASS migrations apply twice (idempotent)'
 \o /dev/null
 
 create or replace function pg_temp.eq(p_label text, p_actual anyelement, p_expected anyelement) returns void language plpgsql as $$
@@ -74,12 +75,12 @@ select pg_temp.expect_error(format($q$select public.core_pab_api('core-open-team
 select public.core_pab_api(:T, 'Karen', 'log', jsonb_build_object('buyer_id', :'alpha', 'lp', 'Karen', 'outcome', 'voicemail', 'notes', 'Left VM', 'follow_up_date', '2026-12-20'));
 select pg_temp.eq('voicemail = follow-up, not contact', (select row(ever_spoke, closed, follow_up_date, last_outcome)::text from public.core_pab_buyers where id = :'alpha'), '(f,f,2026-12-20,voicemail)');
 select pg_temp.eq('summary after voicemail', (select s from jsonb_array_elements(public.core_pab_summary()->'by_lp') s where s->>'lp' = 'Karen'),
-  '{"lp":"Karen","assigned":1,"remaining":1,"contacted":0,"follow_up":1,"closed":0,"preapprovals":0,"attempts":1}'::jsonb);
+  '{"lp":"Karen","assigned":1,"remaining":0,"completed":1,"attempts":1,"contacted":0,"follow_up":1,"overdue":0,"resolved":0,"preapprovals":0}'::jsonb);
 select public.core_pab_api(:T, 'Karen', 'log', jsonb_build_object('buyer_id', :'alpha', 'lp', 'Karen', 'outcome', 'spoke', 'notes', 'Still looking', 'follow_up_date', null));
 select public.core_pab_api(:T, 'Karen', 'preapproval', jsonb_build_object('buyer_id', :'alpha', 'lp', 'Karen', 'sent', true));
 select pg_temp.eq('spoke = contacted', (select row(ever_spoke, closed, follow_up_date, new_preapproval_sent, new_preapproval_by)::text from public.core_pab_buyers where id = :'alpha'), '(t,f,,t,Karen)');
 select pg_temp.eq('summary after spoke', (select s from jsonb_array_elements(public.core_pab_summary()->'by_lp') s where s->>'lp' = 'Karen'),
-  '{"lp":"Karen","assigned":1,"remaining":0,"contacted":1,"follow_up":0,"closed":0,"preapprovals":1,"attempts":2}'::jsonb);
+  '{"lp":"Karen","assigned":1,"remaining":0,"completed":1,"attempts":2,"contacted":1,"follow_up":0,"overdue":0,"resolved":0,"preapprovals":1}'::jsonb);
 select public.core_pab_api(:T, 'Karen', 'log', jsonb_build_object('buyer_id', :'alpha', 'lp', 'Karen', 'outcome', 'other_lender', 'follow_up_date', '2027-01-01'));
 select pg_temp.eq('other lender closes, clears follow-up', (select row(closed, follow_up_date)::text from public.core_pab_buyers where id = :'alpha'), '(t,)');
 select public.core_pab_api(:T, 'Karen', 'note', jsonb_build_object('buyer_id', :'alpha', 'lp', 'Karen', 'notes', 'Recheck in spring'));
@@ -94,6 +95,29 @@ select public.core_pab_api(:M, 'Mack', 'assign', jsonb_build_object('buyer_id', 
 select pg_temp.eq('manager assigned', (select assigned_lp || '/' || assignment_source from public.core_pab_buyers where id = :'charlie'), 'Said/manager');
 select pg_temp.eq('all list (manager)', jsonb_array_length(public.core_pab_api(:M, 'Mack', 'all', '{}')->'buyers'), 6);
 \echo 'PASS manager assignment and all-LP list'
+
+-- One-step save from the simplified card (action 'save'): atomic, attempts only when an outcome is chosen.
+select id as bravo from public.core_pab_buyers where buyer_key = 'test, bravo' \gset
+select pg_temp.expect_error(format($q$select public.core_pab_api('core-open-team-access','Gavin','save','{"buyer_id":"%s","lp":"Gavin","outcome":"not_contacted"}')$q$, :'bravo'), 'call outcome');
+select pg_temp.expect_error(format($q$select public.core_pab_api('core-open-team-access','Gavin','save','{"buyer_id":"%s","lp":"Gavin","notes":"","new_preapproval_sent":false}')$q$, :'bravo'), 'Nothing to save');
+select pg_temp.expect_error(format($q$select public.core_pab_api('core-open-team-access','Karen','save','{"buyer_id":"%s","lp":"Karen","outcome":"spoke"}')$q$, :'bravo'), 'assigned to Gavin');
+-- Notes + pre-approval without an outcome: no outreach attempt recorded, buyer stays Remaining.
+select public.core_pab_api(:T, 'Gavin', 'save', jsonb_build_object('buyer_id', :'bravo', 'lp', 'Gavin', 'notes', 'Sent rate sheet', 'follow_up_date', null, 'new_preapproval_sent', true));
+select pg_temp.eq('no attempt from a note', (select count(*) from public.core_pab_activity where buyer_id = :'bravo' and kind = 'call')::int, 0);
+select pg_temp.eq('note + preapproval recorded', (select string_agg(kind, ',' order by kind) from public.core_pab_activity where buyer_id = :'bravo' and kind <> 'assignment'), 'note,preapproval');
+select pg_temp.eq('Gavin remaining 1, preapproval 1', (select (s->>'remaining') || '/' || (s->>'preapprovals') || '/' || (s->>'completed') from jsonb_array_elements(public.core_pab_summary()->'by_lp') s where s->>'lp' = 'Gavin'), '1/1/0');
+-- Outcome with follow-up in one save; overdue detection.
+select public.core_pab_api(:T, 'Gavin', 'save', jsonb_build_object('buyer_id', :'bravo', 'lp', 'Gavin', 'outcome', 'no_answer', 'notes', 'Try evening', 'follow_up_date', (public.core_today() - 1)::text, 'new_preapproval_sent', true));
+select pg_temp.eq('attempt saved once, preapproval unchanged', (select count(*) from public.core_pab_activity where buyer_id = :'bravo')::int, 4);
+select pg_temp.eq('Gavin completed, follow-up overdue', (select (s->>'remaining') || '/' || (s->>'completed') || '/' || (s->>'follow_up') || '/' || (s->>'overdue') || '/' || (s->>'contacted') from jsonb_array_elements(public.core_pab_summary()->'by_lp') s where s->>'lp' = 'Gavin'), '0/1/1/1/0');
+-- Resolve the follow-up by clearing the date after speaking with the buyer; history stays.
+select public.core_pab_api(:T, 'Gavin', 'save', jsonb_build_object('buyer_id', :'bravo', 'lp', 'Gavin', 'outcome', 'spoke', 'follow_up_date', null));
+select pg_temp.eq('follow-up resolved, contacted', (select (s->>'follow_up') || '/' || (s->>'contacted') from jsonb_array_elements(public.core_pab_summary()->'by_lp') s where s->>'lp' = 'Gavin'), '0/1');
+select pg_temp.eq('history kept', (select count(*) from public.core_pab_activity where buyer_id = :'bravo')::int, 5);
+-- Reopen a resolved buyer explicitly with a new outcome (Alpha was resolved as "other lender" above).
+select public.core_pab_api(:M, 'Mack', 'save', jsonb_build_object('buyer_id', :'alpha', 'lp', 'Karen', 'outcome', 'voicemail'));
+select pg_temp.eq('reopened by a new outcome', (select closed from public.core_pab_buyers where id = :'alpha'), false);
+\echo 'PASS one-step save: optional outcome, notes, follow-up, pre-approval; follow-up resolution; reopen'
 
 -- Upload 2: same file again → nothing new, nothing lost.
 select public.core_pab_import(:M, 'Director', $j$[
@@ -120,8 +144,8 @@ select pg_temp.eq('v2 new', (:'imp3_r'::jsonb->>'new_rows')::int, 1);
 select pg_temp.eq('v2 updated', (:'imp3_r'::jsonb->>'updated_rows')::int, 1);
 select pg_temp.eq('v2 reassigned', (:'imp3_r'::jsonb->>'reassigned')::int, 1);
 select pg_temp.eq('v2 not in file kept', (:'imp3_r'::jsonb->>'not_in_file')::int, 5);
-select pg_temp.eq('moved to Osgood, history and outcome kept', (select row(assigned_lp, agent_name, agent_phone, closed, new_preapproval_sent)::text from public.core_pab_buyers where id = :'alpha'), '(Osgood,"Agent One",555-0102,t,t)');
-select pg_temp.eq('history intact + reassignment logged', (select count(*) from public.core_pab_activity where buyer_id = :'alpha')::int, 7);
+select pg_temp.eq('moved to Osgood, history and outcome kept', (select row(assigned_lp, agent_name, agent_phone, closed, new_preapproval_sent)::text from public.core_pab_buyers where id = :'alpha'), '(Osgood,"Agent One",555-0102,f,t)');
+select pg_temp.eq('history intact + reassignment logged', (select count(*) from public.core_pab_activity where buyer_id = :'alpha')::int, 8);
 select pg_temp.eq('Bravo kept', (select count(*) from public.core_pab_buyers where buyer_key = 'test, bravo' and assigned_lp = 'Gavin')::int, 1);
 select pg_temp.eq('import runs', (select count(*) from public.core_pab_imports)::int, 3);
 \echo 'PASS re-uploads keep outreach history, notes and completed actions; update assignments and info'

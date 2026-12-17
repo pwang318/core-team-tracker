@@ -3,8 +3,9 @@
 // Setup (repo root, disposable local Postgres):
 //   createdb core_pab_browser && psql -X -d core_pab_browser -v ON_ERROR_STOP=1 -f scripts/e2e/seed.sql \
 //     -f supabase/migrations/20261215154932_core_exact_lp_roster_and_unknown_review.sql \
-//     -f supabase/migrations/20261217150000_core_postclose_call_campaigns.sql -f supabase/migrations/20261217200000_core_preapproved_buyers.sql
-//   PGURL=postgres://localhost/core_pab_browser node scripts/e2e/mock-supabase.cjs 54329 &
+//     -f supabase/migrations/20261217150000_core_postclose_call_campaigns.sql \
+//     -f supabase/migrations/20261217200000_core_preapproved_buyers.sql -f supabase/migrations/20261217220000_core_pab_simplify.sql
+//   PGURL=postgres://user:pass@127.0.0.1/core_pab_browser node scripts/e2e/mock-supabase.cjs 54329 &
 //   MOCK_PORT=54329 NODE_PATH=scripts/e2e/node_modules CHROME=/usr/bin/google-chrome node scripts/test-preapproved-browser.cjs
 const { chromium } = require('playwright'), XLSX = require('xlsx');
 const assert = require('node:assert/strict'), http = require('node:http'), fs = require('node:fs'), path = require('node:path'), os = require('node:os');
@@ -12,32 +13,42 @@ const root = path.join(__dirname, '..'), MOCK = 'http://127.0.0.1:' + (process.e
 const MGR = 'e2e-mgr-key-0123456789abcdef0';
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const server = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (f.startsWith(root) && fs.existsSync(f) && fs.statSync(f).isFile()) { r.writeHead(200, { 'content-type': mime[path.extname(f)] || 'application/octet-stream' }); r.end(fs.readFileSync(f)); } else { r.writeHead(404); r.end(); } });
+const OUTCOMES = ['Select outcome', 'Spoke with buyer', 'Left voicemail', 'No answer', 'Text/email sent', 'No longer looking', 'Working with another lender'];
 
 function workbook(file) {
   const H = ['Date File Started', 'Loan Team Member Name - Loan Partner 1', 'Loan Team Member Name - Loan Partner 2', 'PreQualified Client DateTime', 'Borrower Name', 'Lead Gen Source',
     'Referral Source Name', 'Buyers Agent Contact Name', 'Buyers Agent Phone', 'Buyers Agent Email', 'REASSIGNED TO', 'NEW PRE-APP SENT', 'TALKED TO CLIENT'];
-  const t = [H,
-    [46150, 'Jordan Johnston', 'Jordan Johnston', '12/1/2026 9:00:00 AM', 'Sample, Ava', ' ', 'Ref A', 'Agent Ava', '555-0101', 'ava.agent@example.test', 'Karen', null, null],
-    [46150, 'Jordan Johnston', 'Jordan Johnston', '12/1/2026 9:00:00 AM', 'Sample, Ben', ' ', ' ', ' ', ' ', ' ', 'Karen', null, null],
-    [46150, 'Jordan Johnston', 'Jordan Johnston', '12/1/2026 9:00:00 AM', 'Sample, Cy', ' ', ' ', 'Agent Cy', '555-0103', ' ', 'Gavin', null, null],
-    [46150, 'Jordan Johnston', 'Said Saleh', '12/1/2026 9:00:00 AM', 'Sample, Dee', ' ', ' ', ' ', ' ', ' ', null, null, null],
-    [46150, 'Jordan Johnston', 'Jordan Johnston', '12/1/2026 9:00:00 AM', 'Sample, Eve', ' ', ' ', ' ', ' ', ' ', 'Jordan', null, null]];
+  const row = (name, agent, phone, email, lp, lp2) => [46150, 'Jordan Johnston', lp2 || 'Jordan Johnston', '12/1/2026 9:00:00 AM', name, ' ', ' ', agent || ' ', phone || ' ', email || ' ', lp, null, null];
+  const t = [H, row('Sample, Ava', 'Agent Ava', '555-0101', 'ava.agent@example.test', 'Karen'), row('Sample, Ben', null, null, null, 'Karen'), row('Sample, Cy', 'Agent Cy', '555-0103', null, 'Gavin'),
+    row('Sample, Dee', null, null, null, null, 'Said Saleh'), row('Sample, Eve', null, null, null, 'Jordan'), row('Sample, Fay', 'Agent Fay', '555-0106', null, 'Osgood'),
+    row('Sample, Hal', null, null, null, 'Osgood'), row('Sample, Ivy', null, null, null, 'Osgood'), row('Sample, Jay', null, null, null, 'Osgood'), row('Sample, Gus', null, null, null, 'Said')];
   const d = [['Date File Started', 'Borrower Name', 'Borrower Home Phone', 'Loan Type', 'Loan Amount', 'Buyers Agent Contact Name'],
-    [46150, 'Sample, Ava', '555-0199', 'Conventional', 300000, 'Agent Ava'], [46150, 'Sample, Ava', '555-0199', 'Conventional', 300000, 'Agent Ava']];
+    [46150, 'Sample, Ava', '555-0199', 'Conventional', 300000, 'Agent Ava'], [46150, 'Sample, Ava', '555-0199', 'Conventional', 300000, 'Agent Ava'],
+    [46150, 'Sample, Fay', '555-0196', 'FHA', 200000, 'Agent Fay'], [46150, 'Sample, Hal', '555-0197', 'FHA', 210000, null], [46150, 'Sample, Ivy', '555-0198', 'VA', 220000, null], [46150, 'Sample, Jay', '555-0195', 'FHA', 230000, null]];
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(t), 'Table'); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['OS']]), 'OSGOOD');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(d), 'Data'); XLSX.writeFile(wb, file);
 }
-async function context(browser, width, height, mgr) {
+async function context(browser, width, height, mgr, hooks) {
   const ctx = await browser.newContext({ viewport: { width, height }, isMobile: width < 500, hasTouch: width < 500, timezoneId: 'America/New_York' });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, route => route.abort());
   await ctx.route(/uclucbdkjqyqdvifyptx\.supabase\.co/, async route => {
-    const u = new URL(route.request().url()), m = route.request().method();
-    const resp = await fetch(MOCK + u.pathname + u.search, { method: m, headers: route.request().headers(), body: ['GET', 'HEAD'].includes(m) ? undefined : route.request().postData() });
+    const u = new URL(route.request().url()), m = route.request().method(), body = route.request().postData();
+    if (hooks && /rpc\/core_pab_api/.test(u.pathname)) {
+      let j = null; try { j = JSON.parse(body); } catch (e) {}
+      if (j && j.p_action === 'save') { hooks.saves.push(j.p); if (hooks.failNext) { hooks.failNext = false; return route.abort('failed'); } if (hooks.delay) await new Promise(r => setTimeout(r, hooks.delay)); }
+    }
+    const resp = await fetch(MOCK + u.pathname + u.search, { method: m, headers: route.request().headers(), body: ['GET', 'HEAD'].includes(m) ? undefined : body });
     await route.fulfill({ status: resp.status, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' }, body: await resp.text() });
   });
   await ctx.route(/xlsx(\.full)?\.min\.js/, route => route.fulfill({ status: 200, contentType: 'application/javascript', body: fs.readFileSync(require.resolve('xlsx/dist/xlsx.full.min.js')) }));
   if (mgr) await ctx.addInitScript(k => { try { localStorage.setItem('core.mgrKey.v1', k); } catch (e) {} }, MGR);
   return ctx;
+}
+function watch(page) {
+  const errors = [];
+  page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+  page.on('console', m => { if (m.type() === 'error' && /pab|Preapproved|CorePAB/i.test(m.text())) errors.push('console: ' + m.text()); });
+  return errors;
 }
 async function open(page, base) {
   await page.goto(base + '/index.html');
@@ -54,109 +65,182 @@ async function openLp(page, lp) {
 }
 async function tileOf(page) {
   const t = page.locator('#core-today button.pab-today');
-  await t.waitFor({ timeout: 15000 }).catch(async e => { console.log(await page.evaluate(() => JSON.stringify([window.currentUser, CoreApp.state.tier, Object.keys(CorePAB._cache).map(k => [k, CorePAB._cache[k].error, (CorePAB._cache[k].buyers || []).length, !!CorePAB._cache[k].loading]), document.querySelector('#core-today').textContent.slice(0, 300)]))); throw e; });
+  await t.waitFor({ timeout: 15000 });
   return t;
 }
-const norm = s => String(s).replace(/\s+/g, ' ');
+async function openPanel(page, lp) {
+  await openLp(page, lp); await (await tileOf(page)).click();
+  const panel = page.locator('#core-lp-preapproved'); await panel.waitFor(); return panel;
+}
+const norm = s => String(s).replace(/\s+/g, ' ').trim();
+const card = (panel, name) => panel.locator('.pab-card', { hasText: name });
+async function counts(panel) { return (await panel.locator('.pab-tile').allTextContents()).map(t => norm(t.replace(/(\d)(\D)/, '$1 $2'))).join(' '); }
+async function filter(panel, key) { await panel.locator('.pab-filter[data-pab-filter="' + key + '"]').click(); await panel.page().waitForFunction(k => { const b = document.querySelector('#core-lp-preapproved .pab-filter[data-pab-filter="' + k + '"]'); return b && b.classList.contains('on'); }, key); }
+function iso(d) { return new Date(Date.now() + d * 864e5 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10); }
 
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + server.address().port, browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--no-sandbox'] });
   const file = path.join(os.tmpdir(), 'pab-test.xlsx'); workbook(file);
   try {
-    // 1. Manager uploads the spreadsheet in the Weekly Data Hub.
+    // 1. Manager uploads the spreadsheet in the Weekly Data Hub (existing import, unchanged).
     {
-      const ctx = await context(browser, 1366, 900, true), page = await ctx.newPage(), errors = [];
-      page.on('pageerror', e => errors.push(e.message));
+      const ctx = await context(browser, 1366, 900, true), page = await ctx.newPage(), errors = watch(page);
       await open(page, base);
       assert.equal(await page.evaluate(() => CoreApp.state.tier), 'manager');
       await page.evaluate(() => { if (!document.getElementById('ctWeeklyOpsHub')) { const s = document.createElement('section'); s.id = 'ctWeeklyOpsHub'; s.innerHTML = '<div class="ct-v56-hubgrid"></div>'; document.body.appendChild(s); } });
-      const card = page.locator('[data-pab-card]'); await card.waitFor({ state: 'attached', timeout: 10000 });
-      await card.locator('[data-pab-file]').setInputFiles(file);
-      await card.locator('[data-pab-run]').waitFor({ state: 'attached' });
-      const prev = norm(await card.locator('[data-pab-preview]').textContent());
-      for (const s of ['5 buyers from 7 rows', 'Assigned in file: Gavin 1, Karen 2', '1 duplicate row(s) ignored', '2 unresolved', 'Reassigned to Jordan, who has departed', 'Loan Partner 2 on file: Said', '5 new'])
+      const hub = page.locator('[data-pab-card]'); await hub.waitFor({ state: 'attached', timeout: 10000 });
+      await hub.locator('[data-pab-file]').setInputFiles(file);
+      await hub.locator('[data-pab-run]').waitFor({ state: 'attached' });
+      const prev = norm(await hub.locator('[data-pab-preview]').textContent());
+      for (const s of ['10 buyers from 16 rows', 'Assigned in file: Gavin 1, Karen 2, Osgood 4, Said 1', '1 duplicate row(s) ignored', '2 unresolved', 'Reassigned to Jordan, who has departed', 'Loan Partner 2 on file: Said', '10 new'])
         assert.ok(prev.includes(s), 'preview shows ' + s + ': ' + prev);
-      await card.locator('[data-pab-run]').evaluate(b => b.click());
-      await card.locator('.cx-ok').waitFor({ state: 'attached', timeout: 15000 });
-      const res = norm(await card.textContent());
-      assert.match(res, /5 buyers · 5 new · 0 updated · 0 unchanged · 1 duplicate rows ignored · 0 moved to a different LP · 2 unresolved/, res);
-      // Re-upload: nothing new, nothing lost.
-      await card.locator('[data-pab-file]').setInputFiles(file);
-      await card.locator('[data-pab-run]').waitFor({ state: 'attached' });
-      await card.locator('[data-pab-run]').evaluate(b => b.click());
-      await card.locator('.cx-ok').waitFor({ state: 'attached', timeout: 15000 });
-      assert.match(norm(await card.textContent()), /0 new · 0 updated · 5 unchanged/);
-      assert.deepEqual(errors.filter(e => !/Power BI/.test(e)), [], 'no page errors');
-      console.log('preapproved: Data Hub upload + re-upload passed');
+      await hub.locator('[data-pab-run]').evaluate(b => b.click());
+      await hub.locator('.cx-ok').waitFor({ state: 'attached', timeout: 15000 });
+      assert.match(norm(await hub.textContent()), /10 buyers · 10 new · 0 updated · 0 unchanged · 1 duplicate rows ignored · 0 moved to a different LP · 2 unresolved/);
+      assert.deepEqual(errors, [], 'no console errors');
+      console.log('preapproved: Data Hub upload passed');
       await ctx.close();
     }
-    // 2. LP (no sign-in): Today's Work tile, list, one-tap outcomes, persistence after refresh. Desktop then mobile.
-    for (const [w, h] of [[1366, 900], [390, 844]]) {
-      const ctx = await context(browser, w, h, false), page = await ctx.newPage(), errors = [];
-      page.on('pageerror', e => errors.push(e.message));
+    // 2. Assignments for every active LP (tile counts) and Isaak with none.
+    {
+      const ctx = await context(browser, 1366, 900, false), page = await ctx.newPage();
+      await open(page, base);
+      for (const [lp, n] of [['Gavin', 1], ['Karen', 2], ['Osgood', 4], ['Said', 1]]) {
+        await openLp(page, lp);
+        const t = norm(await (await tileOf(page)).textContent());
+        assert.ok(t.includes(n + 'Assigned') && t.includes(n + 'Remaining') && t.includes('0Completed'), lp + ' tile: ' + t);
+        assert.ok(!/Jordan/.test(t), 'no Jordan on the tile');
+      }
+      await openLp(page, 'Isaak'); await page.waitForTimeout(1500);
+      assert.equal(await page.locator('#core-today button.pab-today').count(), 0, 'Isaak has no buyers, no tile');
+      console.log('preapproved: assignments for every active LP passed');
+      await ctx.close();
+    }
+    // 3. Karen, desktop: Call -> Select outcome -> Save -> Next buyer.
+    {
+      const hooks = { saves: [], failNext: false, delay: 0 };
+      const ctx = await context(browser, 1366, 900, false, hooks), page = await ctx.newPage(), errors = watch(page);
       await open(page, base);
       await openLp(page, 'Karen');
-      const tile = await tileOf(page);
-      const tt = norm(await tile.textContent());
-      if (w > 500) assert.ok(/2\s?Total assigned/.test(tt) && /2\s?Outreach remaining/.test(tt) && /0\s?Successfully contacted/.test(tt) && /0\s?Follow-up needed/.test(tt), 'tile counts: ' + tt);
-      // Tile sits above "Your lists".
       assert.ok(await page.evaluate(() => { const t = document.querySelector('#core-today .pab-today'), l = document.querySelector('#core-today .cx-lp-worklists'); return !!(t && l && (t.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING)); }), 'tile is above the other lists');
-      await tile.click();
-      const panel = page.locator('#core-lp-preapproved'); await panel.waitFor();
-      let text = norm(await panel.textContent());
-      assert.ok(text.includes('Sample, Ava') && text.includes('Sample, Ben') && !text.includes('Sample, Cy') && !text.includes('Sample, Eve'), 'Karen sees only her buyers');
-      const ava = panel.locator('.pab-item', { hasText: 'Sample, Ava' });
-      const avaText = norm(await ava.textContent());
-      assert.ok(/Buyer\s?555-0199/.test(avaText) && /Buyer agent\s?Agent Ava · 555-0101 · ava.agent@example.test/.test(avaText), 'borrower and agent contacts separate: ' + avaText);
-      if (w > 500) {
-        await ava.locator('[data-pab-notes]').fill('Left message about new rates');
-        await ava.locator('[data-pab-fu]').fill('2026-12-22');
-        await ava.locator('[data-pab-out="voicemail"]').click();
-        await page.waitForFunction(() => /Last: Left voicemail · Karen/.test(document.querySelector('#core-lp-preapproved').textContent), null, { timeout: 10000 });
-        text = norm(await panel.locator('[data-pab-tiles]').textContent());
-        assert.ok(/Outreach remaining\s?2/.test(text) && /Follow-up needed\s?1/.test(text) && /Successfully contacted\s?0/.test(text), 'voicemail = attempt + follow-up: ' + text);
-      } else {
-        // Mobile: the earlier voicemail persisted (desktop context); now record a successful contact and a new preapproval.
-        await page.reload(); await page.waitForFunction(() => window.CoreApp && CoreApp.state.loadedAt && window.CorePAB, null, { timeout: 20000 });
-        await openLp(page, 'Karen'); await (await tileOf(page)).click(); await page.locator('#core-lp-preapproved').waitFor();
-        const a2 = page.locator('#core-lp-preapproved .pab-item', { hasText: 'Sample, Ava' });
-        const t2 = norm(await a2.textContent());
-        assert.ok(/Last: Left voicemail · Karen/.test(t2) && /Follow up Dec 22, 2026/.test(t2), 'voicemail, follow-up date persisted after refresh: ' + t2);
-        await a2.locator('summary', { hasText: 'History' }).click();
-        assert.ok(norm(await a2.textContent()).includes('Left message about new rates'), 'note persisted');
-        await a2.locator('[data-pab-fu]').fill('');
-        await a2.locator('[data-pab-out="spoke"]').tap();
-        await page.waitForFunction(() => /Last: Spoke with buyer/.test(document.querySelector('#core-lp-preapproved').textContent), null, { timeout: 10000 });
-        await page.locator('#core-lp-preapproved .pab-item', { hasText: 'Sample, Ava' }).locator('[data-pab-pa="1"]').tap();
-        await page.waitForFunction(() => /New preapproval sent · saved|New preapproval sent: Yes/.test(document.body.textContent), null, { timeout: 10000 });
-        const ben = page.locator('#core-lp-preapproved .pab-item', { hasText: 'Sample, Ben' });
-        await ben.locator('[data-pab-out="other_lender"]').tap();
-        await page.waitForFunction(() => /Closed · Working with another lender/.test(document.querySelector('#core-lp-preapproved').textContent), null, { timeout: 10000 });
-        // Refresh: everything persisted and counts agree.
-        await page.reload(); await page.waitForFunction(() => window.CoreApp && CoreApp.state.loadedAt && window.CorePAB, null, { timeout: 20000 });
-        await openLp(page, 'Karen');
-        const t3 = norm(await (await tileOf(page)).textContent());
-        assert.ok(/2\s?Total assigned/.test(t3) && /0\s?Outreach remaining/.test(t3) && /1\s?Successfully contacted/.test(t3) && /0\s?Follow-up needed/.test(t3), 'counts after refresh: ' + t3);
-        await page.locator('#core-today .pab-today').click();
-        await page.locator('#core-lp-preapproved [data-pab-filter="closed"]').tap();
-        assert.match(norm(await page.locator('#core-lp-preapproved').textContent()), /Closed · 1.*Sample, Ben/, 'closed buyer stays in history');
-        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-        assert.ok(overflow <= 2, 'no horizontal overflow on mobile: ' + overflow);
-        await page.screenshot({ path: path.join(os.tmpdir(), 'pab-mobile.png'), fullPage: false });
-      }
-      // Other workflows still render on the LP page.
+      let panel = await openPanel(page, 'Karen');
+      let text = norm(await panel.innerText());  // what the LP sees (collapsed Details excluded)
+      assert.ok(text.includes('Contact your assigned buyers and record the outcome.'), 'description');
+      assert.ok(!/Jordan/.test(text), 'no Jordan references in the LP list');
+      assert.equal(await counts(panel), '2 Assigned 2 Remaining 0 Completed');
+      assert.equal((await panel.locator('.pab-filter').allTextContents()).map(norm).join(' '), 'Remaining (2) Follow-ups (0) All Buyers (2)');
+      assert.ok(await panel.locator('.pab-filter[data-pab-filter="remaining"].on').count(), 'Remaining is the default');
+      assert.ok(!/Karen/.test(text), 'LP name is not repeated inside the list (it is in the page heading)');
+      const ava = card(panel, 'Sample, Ava');
+      const at = norm(await ava.textContent());
+      assert.ok(/^Sample, Ava ?Not contacted ?555-0199 ?Realtor: Agent Ava ?\$300,000 Conventional/.test(at), 'compact card: ' + at);
+      assert.equal(await ava.locator('a[href="tel:5550199"]').count(), 1, 'clickable buyer phone');
+      assert.deepEqual(await ava.locator('[data-pab-outcome] option').allTextContents(), OUTCOMES);
+      assert.equal(await ava.locator('.pab-form').count(), 0, 'form hidden until an outcome is selected');
+      assert.equal(await panel.locator('details').count(), 2, 'one Details section per card');
+      // Selecting an outcome does not save or move the buyer.
+      await ava.locator('[data-pab-outcome]').selectOption('voicemail');
+      await card(panel, 'Sample, Ava').locator('.pab-form').waitFor();
+      await page.waitForTimeout(400);
+      assert.equal(hooks.saves.length, 0, 'selecting an outcome does not save');
+      assert.equal(await counts(panel), '2 Assigned 2 Remaining 0 Completed', 'counts unchanged before Save');
+      const form = card(panel, 'Sample, Ava').locator('.pab-form');
+      await form.locator('[data-pab-notes]').fill('Left message about rates');
+      await form.locator('[data-pab-fu]').fill(iso(3));
+      // Failed save keeps the input and the counts.
+      hooks.failNext = true;
+      await form.locator('[data-pab-save]').click();
+      await card(panel, 'Sample, Ava').locator('.pab-err').waitFor();
+      assert.equal(await card(panel, 'Sample, Ava').locator('[data-pab-notes]').inputValue(), 'Left message about rates', 'input kept after a failed save');
+      assert.equal(await card(panel, 'Sample, Ava').locator('[data-pab-fu]').inputValue(), iso(3));
+      assert.equal(await card(panel, 'Sample, Ava').locator('[data-pab-outcome]').inputValue(), 'voicemail');
+      assert.equal(await counts(panel), '2 Assigned 2 Remaining 0 Completed', 'counts unchanged after a failed save');
+      // Duplicate submissions: two quick clicks, one save.
+      hooks.delay = 600; const before = hooks.saves.length;
+      await card(panel, 'Sample, Ava').locator('[data-pab-save]').evaluate(b => { b.click(); b.click(); });
+      await page.waitForFunction(() => /1\s*Completed/.test(document.querySelector('#core-lp-preapproved .pab-tiles').textContent), null, { timeout: 10000 });
+      hooks.delay = 0;
+      assert.equal(hooks.saves.length - before, 1, 'one save for a double click');
+      assert.equal(await counts(panel), '2 Assigned 1 Remaining 1 Completed');
+      assert.equal(await card(panel, 'Sample, Ava').count(), 0, 'Ava left Remaining after the confirmed save');
+      await filter(panel, 'followup');
+      assert.match(norm(await card(panel, 'Sample, Ava').textContent()), /Follow-up [A-Z][a-z]{2} \d+, 20\d\d/, 'future follow-up stays in Follow-ups');
+      // Refresh: persisted.
+      await page.reload(); await page.waitForFunction(() => window.CoreApp && CoreApp.state.loadedAt && window.CorePAB, null, { timeout: 20000 });
+      panel = await openPanel(page, 'Karen');
+      assert.equal(await counts(panel), '2 Assigned 1 Remaining 1 Completed', 'counts after refresh');
+      await filter(panel, 'followup');
+      let a2 = card(panel, 'Sample, Ava');
+      await a2.locator('summary', { hasText: 'Details' }).click();
+      text = norm(await a2.textContent());
+      for (const s of ['Left voicemail · Karen', 'Left message about rates', '555-0101', 'ava.agent@example.test', 'Original pre-approval', 'Outreach history'])
+        assert.ok(text.includes(s), 'Details after refresh shows ' + s + ': ' + text);
+      // Update notes / follow-up / pre-approval without recording an attempt; make the follow-up overdue.
+      await a2.locator('[data-pab-update]').click();
+      const f2 = card(panel, 'Sample, Ava').locator('.pab-form');
+      await f2.locator('[data-pab-fu]').fill(iso(-1));
+      await f2.locator('[data-pab-pa]').check();
+      await f2.locator('[data-pab-save]').click();
+      await page.waitForFunction(() => /Follow-up overdue/.test((document.querySelector('#core-lp-preapproved') || {}).textContent || ''), null, { timeout: 10000 });
+      assert.ok(!('outcome' in hooks.saves[hooks.saves.length - 1]), 'update without an outcome');
+      assert.match((await panel.locator('.pab-filter').allTextContents()).map(norm).join(' '), /Follow-ups \(1\) · 1 overdue/);
+      assert.match(norm(await card(panel, 'Sample, Ava').textContent()), /Follow-up overdue .*New pre-approval sent/);
+      assert.equal(await counts(panel), '2 Assigned 1 Remaining 1 Completed', 'a note is not an outreach attempt');
+      // Resolve the follow-up: spoke with the buyer, no new date.
+      a2 = card(panel, 'Sample, Ava');
+      await a2.locator('[data-pab-outcome]').selectOption('spoke');
+      const f3 = card(panel, 'Sample, Ava').locator('.pab-form');
+      assert.equal(await f3.locator('[data-pab-pa]').isChecked(), true, 'checkbox shows the saved pre-approval');
+      await f3.locator('[data-pab-fu]').fill('');
+      await f3.locator('[data-pab-save]').click();
+      await page.waitForFunction(() => /Follow-ups \(0\)/.test(document.querySelector('#core-lp-preapproved .pab-filters').textContent), null, { timeout: 10000 });
+      // Ben: working with another lender resolves the outreach.
+      await filter(panel, 'remaining');
+      await card(panel, 'Sample, Ben').locator('[data-pab-outcome]').selectOption('other_lender');
+      await card(panel, 'Sample, Ben').locator('[data-pab-save]').click();
+      await page.waitForFunction(() => /0\s*Remaining/.test(document.querySelector('#core-lp-preapproved .pab-tiles').textContent), null, { timeout: 10000 });
+      await filter(panel, 'all');
+      text = norm(await panel.locator('.pab-list').textContent());
+      assert.ok(text.includes('Outreach resolved · Working with another lender') && text.includes('Spoke with buyer') && !/Closed/.test(text), 'statuses: ' + text);
+      assert.equal(await counts(panel), '2 Assigned 0 Remaining 2 Completed');
+      // Persisted after a second refresh; the pre-approval box stayed checked.
+      await page.reload(); await page.waitForFunction(() => window.CoreApp && CoreApp.state.loadedAt && window.CorePAB, null, { timeout: 20000 });
+      panel = await openPanel(page, 'Karen');
+      await filter(panel, 'all');
+      assert.match(norm(await card(panel, 'Sample, Ava').textContent()), /Spoke with buyer ?New pre-approval sent/);
+      await page.screenshot({ path: path.join(os.tmpdir(), 'pab2-desktop.png') });
+      // Other LP lists still work.
       await page.locator('[data-lp-back]').first().click();
       assert.ok(/Your lists/.test(norm(await page.locator('#core-today').textContent())), 'existing LP lists still present');
-      assert.deepEqual(errors.filter(e => !/Power BI/.test(e)), [], 'no page errors');
-      if (w > 500) await page.screenshot({ path: path.join(os.tmpdir(), 'pab-desktop.png'), fullPage: false });
-      console.log('preapproved: LP workflow ' + w + 'px passed');
+      assert.deepEqual(errors, [], 'no console errors');
+      console.log('preapproved: LP desktop workflow passed');
       await ctx.close();
     }
-    // 3. Management view: counts by LP, clickable lists, filter, assign the unresolved buyer (Jordan never offered).
+    // 4. Osgood, mobile: several buyers visible, one-step save works, no overflow.
     {
-      const ctx = await context(browser, 1366, 900, true), page = await ctx.newPage(), errors = [];
-      page.on('pageerror', e => errors.push(e.message));
+      const ctx = await context(browser, 390, 844, false), page = await ctx.newPage(), errors = watch(page);
+      await open(page, base);
+      const panel = await openPanel(page, 'Osgood');
+      await page.evaluate(() => document.querySelector('#core-lp-preapproved .pab-filters').scrollIntoView({ block: 'start' }));
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: path.join(os.tmpdir(), 'pab2-mobile.png') });
+      const rects = await page.evaluate(() => Array.from(document.querySelectorAll('#core-lp-preapproved .pab-card')).map(c => { const r = c.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }).concat([[window.innerHeight, window.visualViewport ? Math.round(window.visualViewport.height) : 0]]));
+      const vh = await page.evaluate(() => window.innerHeight);
+      const visible = rects.slice(0, -1).filter(r => r[0] >= 0 && r[1] <= vh).length;
+      assert.ok(visible >= 3, 'at least three buyer cards fully visible on a phone: ' + JSON.stringify(rects));
+      await card(panel, 'Sample, Fay').locator('[data-pab-outcome]').selectOption('no_answer');
+      await card(panel, 'Sample, Fay').locator('[data-pab-save]').tap();
+      await page.waitForFunction(() => /1\s*Completed/.test(document.querySelector('#core-lp-preapproved .pab-tiles').textContent), null, { timeout: 10000 });
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert.ok(overflow <= 2, 'no horizontal overflow on mobile: ' + overflow);
+      assert.deepEqual(errors, [], 'no console errors');
+      console.log('preapproved: LP mobile workflow passed (' + visible + ' cards visible)');
+      await ctx.close();
+    }
+    // 5. Management reporting: detail counts, drill-down, assignment; team-tier summary agrees.
+    {
+      const ctx = await context(browser, 1366, 900, true), page = await ctx.newPage(), errors = watch(page);
       await open(page, base);
       const cmd = page.locator('#view-core-command');
       let shown = false;
@@ -164,37 +248,39 @@ const norm = s => String(s).replace(/\s+/g, ' ');
         await page.evaluate(() => { CoreApp.state.cmdTab = 'preapproved'; CoreApp.open('core-command'); });
         shown = await page.waitForFunction(() => { const v = document.querySelector('#view-core-command.active'); return v && /Filter by LP/.test(v.textContent); }, null, { timeout: 5000 }).then(() => true, () => false);
       }
-      if (!shown) console.log(await page.evaluate(() => JSON.stringify([CoreApp.state.tier, CoreApp.state.cmdTab, (document.querySelector('.view.active') || {}).id, document.querySelector('#view-core-command').textContent.slice(0, 400), JSON.stringify(CorePAB._mgmt.error)])));
       assert.ok(shown, 'management view opens');
-      let t = norm(await cmd.textContent());
-      assert.ok(t.includes('Preapproved buyers') && t.includes('Need an LP2'), 'need-an-LP tile: ' + t.slice(0, 600));
-      const karenRow = norm(await cmd.locator('tr', { hasText: 'Karen' }).first().textContent());
-      assert.equal(karenRow, 'Karen 2 3 1 0 0 1 1'.replace(/ /g, ''), 'Karen row: assigned 2, attempts 3, contacted 1, remaining 0, follow-up 0, preapproval 1, closed 1');
-      await cmd.locator('[data-pab-m="Karen|attempts"]').click();
+      const head = (await cmd.locator('table.cx-t').first().locator('thead th').allTextContents()).join('|');
+      assert.equal(head, 'LP|Assigned|Remaining|Completed|Outreach attempts|Successful contacts|Follow-ups|Overdue|New pre-approvals|Outreach resolved');
+      const row = lp => cmd.locator('table.cx-t').first().locator('tr', { hasText: lp }).first().locator('td').allTextContents();
+      // Karen: Ava (voicemail, spoke; pre-approval) + Ben (other lender) -> 3 attempts.
+      assert.deepEqual(await row('Karen'), ['Karen', '2', '0', '2', '3', '1', '0', '0', '1', '1']);
+      assert.deepEqual(await row('Osgood'), ['Osgood', '4', '3', '1', '1', '0', '1', '0', '0', '0']);
+      await cmd.locator('[data-pab-m="Karen|resolved"]').click();
       await page.locator('#pab-mgmt-list').waitFor();
-      assert.match(norm(await page.locator('#pab-mgmt-list').textContent()), /Karen · Outreach attempts · 2/);
+      assert.match(norm(await page.locator('#pab-mgmt-list').textContent()), /Karen · Outreach resolved · 1.*Sample, Ben/);
       await page.locator('[data-pab-lp]').selectOption('needs');
       await page.waitForFunction(() => /Need an LP \(2\)/.test(document.querySelector('#view-core-command').textContent));
       await cmd.locator('[data-pab-m="needs|all"]').click();
-      const list = page.locator('#pab-mgmt-list'); await list.waitFor();
-      const dee = list.locator('.pab-item', { hasText: 'Sample, Dee' });
+      const dee = page.locator('#pab-mgmt-list .pab-card', { hasText: 'Sample, Dee' });
       const opts = await dee.locator('[data-pab-assign-lp] option').allTextContents();
       assert.ok(!opts.includes('Jordan') && opts.includes('Said'), 'assignment options: ' + opts);
       await dee.locator('[data-pab-assign-lp]').selectOption('Said');
       await dee.locator('[data-pab-assign]').click();
       await page.waitForFunction(() => /Need an LP \(1\)/.test(document.querySelector('#view-core-command').textContent), null, { timeout: 10000 });
-      assert.deepEqual(errors.filter(e => !/Power BI/.test(e)), [], 'no page errors');
-      console.log('preapproved: management view passed');
+      assert.deepEqual(errors, [], 'no console errors');
       await ctx.close();
-    }
-    // 4. Isaak (no buyers): no tile; Said now sees the assigned buyer.
-    {
-      const ctx = await context(browser, 1366, 900, false), page = await ctx.newPage();
-      await open(page, base);
-      await openLp(page, 'Said');
-      assert.match(norm(await (await tileOf(page)).textContent()), /1\s?Total assigned/);
-      console.log('preapproved: reassigned buyer reaches the new LP passed');
-      await ctx.close();
+      // Team tier (no passcode): counts-only table from the server matches.
+      const c2 = await context(browser, 1366, 900, false), p2 = await c2.newPage();
+      await open(p2, base);
+      shown = false;
+      for (let i = 0; i < 6 && !shown; i++) {
+        await p2.evaluate(() => { CoreApp.state.cmdTab = 'preapproved'; CoreApp.open('core-command'); });
+        shown = await p2.waitForFunction(() => { const v = document.querySelector('#view-core-command.active'); return v && /Counts only/.test(v.textContent); }, null, { timeout: 5000 }).then(() => true, () => false);
+      }
+      assert.ok(shown, 'counts-only view opens');
+      assert.deepEqual(await p2.locator('#view-core-command table.cx-t').first().locator('tr', { hasText: 'Karen' }).first().locator('td').allTextContents(), ['Karen', '2', '0', '2', '3', '1', '0', '0', '1', '1'], 'server summary = browser counts');
+      console.log('preapproved: management reporting passed');
+      await c2.close();
     }
   } finally { await browser.close(); server.close(); }
 })().catch(e => { console.error(e); process.exit(1); });

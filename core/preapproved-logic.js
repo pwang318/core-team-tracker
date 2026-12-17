@@ -5,11 +5,12 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   var ACTIVE_LPS = ['Gavin', 'Karen', 'Osgood', 'Said', 'Isaak'];  // Jordan departed Dec 2026: never an assignment option
+  // Call outcomes an LP can record. "Not contacted" is the default status, not an outcome.
   var OUTCOMES = [
-    ['not_contacted', 'Not contacted'], ['spoke', 'Spoke with buyer'], ['voicemail', 'Left voicemail'], ['no_answer', 'No answer'],
-    ['text_email', 'Text/email sent'], ['not_looking', 'No longer looking'], ['other_lender', 'Working with another lender']
+    ['spoke', 'Spoke with buyer'], ['voicemail', 'Left voicemail'], ['no_answer', 'No answer'], ['text_email', 'Text/email sent'],
+    ['not_looking', 'No longer looking'], ['other_lender', 'Working with another lender']
   ];
-  var ATTEMPTED = ['voicemail', 'no_answer', 'text_email'], CLOSING = ['not_looking', 'other_lender'];
+  var ATTEMPTED = ['voicemail', 'no_answer', 'text_email'], RESOLVING = ['not_looking', 'other_lender'];
   function outcomeLabel(k) { for (var i = 0; i < OUTCOMES.length; i++) if (OUTCOMES[i][0] === k) return OUTCOMES[i][1]; return 'Not contacted'; }
 
   // Same as public.core_pab_key: "Sample,  Ava " -> "sample, ava".
@@ -108,38 +109,49 @@
     return { lp: null, issue: issue };
   }
 
-  // Outreach state of one buyer (same rules as public.core_pab_summary).
-  function state(b) {
-    var closed = !!b.closed, spoke = !!b.ever_spoke;
-    return {
-      closed: closed, contacted: spoke, remaining: !closed && !spoke,
-      followUp: !closed && ((!spoke && ATTEMPTED.indexOf(b.last_outcome) >= 0) || !!b.follow_up_date),
-      preapproval: !!b.new_preapproval_sent, attempted: Number(b.attempts || 0) > 0
-    };
+  // Outreach state of one buyer. The only place these rules live (public.core_pab_summary mirrors them).
+  //   completed = at least one outreach attempt (not necessarily a conversation); remaining = none yet
+  //   contacted = spoke with the buyer; resolved = no longer looking / working with another lender
+  //   followUp  = not resolved and (attempted without speaking to the buyer, or a follow-up date is set)
+  //   overdue   = follow-up date before today
+  function state(b, todayIso) {
+    var attempted = Number(b.attempts || 0) > 0, resolved = !!b.closed, spoke = !!b.ever_spoke;
+    var followUp = !resolved && ((attempted && !spoke) || !!b.follow_up_date);
+    return { attempted: attempted, remaining: !attempted, contacted: spoke, resolved: resolved, followUp: followUp,
+      overdue: followUp && !!b.follow_up_date && !!todayIso && b.follow_up_date < todayIso, preapproval: !!b.new_preapproval_sent };
   }
-  function buckets(list) {
-    var B = { all: [], remaining: [], contacted: [], followup: [], closed: [], preapproval: [], attempted: [] };
+  // Short status for a buyer card ({key, text, date}).
+  function statusOf(b, todayIso) {
+    var s = state(b, todayIso);
+    if (s.resolved) return { key: 'resolved', text: 'Outreach resolved · ' + outcomeLabel(b.last_outcome) };
+    if (s.overdue) return { key: 'overdue', text: 'Follow-up overdue', date: b.follow_up_date };
+    if (s.followUp && b.follow_up_date) return { key: 'followup', text: 'Follow-up', date: b.follow_up_date };
+    if (s.followUp) return { key: 'followup', text: 'Follow-up needed · ' + outcomeLabel(b.last_outcome) };
+    if (s.contacted) return { key: 'contacted', text: 'Spoke with buyer' };
+    return { key: 'remaining', text: 'Not contacted' };
+  }
+  function buckets(list, todayIso) {
+    var B = { all: [], remaining: [], completed: [], contacted: [], followup: [], overdue: [], resolved: [], preapproval: [], attempts: 0 };
     (list || []).forEach(function (b) {
-      var s = state(b); B.all.push(b);
-      if (s.remaining) B.remaining.push(b); if (s.contacted) B.contacted.push(b); if (s.followUp) B.followup.push(b);
-      if (s.closed) B.closed.push(b); if (s.preapproval) B.preapproval.push(b); if (s.attempted) B.attempted.push(b);
+      var s = state(b, todayIso); B.all.push(b); B.attempts += Number(b.attempts || 0);
+      if (s.remaining) B.remaining.push(b); else B.completed.push(b);
+      if (s.contacted) B.contacted.push(b); if (s.followUp) B.followup.push(b); if (s.overdue) B.overdue.push(b);
+      if (s.resolved) B.resolved.push(b); if (s.preapproval) B.preapproval.push(b);
     });
-    B.attempts = (list || []).reduce(function (a, b) { return a + Number(b.attempts || 0); }, 0);
     return B;
   }
-  // Work order: follow-ups due, then not yet contacted, then other follow-ups, contacted, closed.
+  // Worklist order: overdue follow-ups, follow-ups by date, not yet contacted, contacted, resolved.
   function sortForWork(list, todayIso) {
     function rank(b) {
-      var s = state(b);
-      if (s.followUp && b.follow_up_date && b.follow_up_date <= todayIso) return '0' + b.follow_up_date;
-      if (s.remaining && !b.last_outcome_at) return '1';
-      if (s.followUp) return '2' + (b.follow_up_date || '9');
-      if (s.remaining) return '3';
-      if (!s.closed) return '4';
-      return '5';
+      var s = state(b, todayIso);
+      if (s.overdue) return '0' + b.follow_up_date;
+      if (s.followUp) return '1' + (b.follow_up_date || '9999');
+      if (s.remaining) return '2';
+      if (!s.resolved) return '3';
+      return '4';
     }
     return list.slice().sort(function (a, b) { return rank(a).localeCompare(rank(b)) || String(a.borrower_name).localeCompare(String(b.borrower_name)); });
   }
-  return { ACTIVE_LPS: ACTIVE_LPS, OUTCOMES: OUTCOMES, ATTEMPTED: ATTEMPTED, CLOSING: CLOSING, outcomeLabel: outcomeLabel, key: key, lpShort: lpShort,
+  return { ACTIVE_LPS: ACTIVE_LPS, OUTCOMES: OUTCOMES, ATTEMPTED: ATTEMPTED, RESOLVING: RESOLVING, outcomeLabel: outcomeLabel, statusOf: statusOf, key: key, lpShort: lpShort,
     parseWorkbook: parseWorkbook, assignment: assignment, state: state, buckets: buckets, sortForWork: sortForWork, iso: iso };
 });

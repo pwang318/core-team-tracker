@@ -108,9 +108,15 @@ and 30/60/90-day calls; no scorecard changes.
 * Buyer data lives only in Supabase (`core_pab_buyers`, `core_pab_activity`, `core_pab_imports`): RLS on, no
   policies, no table privileges for the browser key. Access only through `core_pab_api` / `core_pab_import`.
 * LPs see and record only their own buyers. The all-LP list, uploads and assignments need a manager passcode.
-* Outcomes: Spoke with buyer = successful contact. Left voicemail, No answer, Text/email sent = attempts that stay
-  open for follow-up. No longer looking, Working with another lender = closed (kept in history). New preapproval
-  sent is tracked separately. Every outcome, note, preapproval change and assignment is kept with LP name and time.
+* LP screen (simplified 2026-12-17): three tiles (Assigned, Remaining = no outreach attempt yet, Completed = at least
+  one attempt), worklists Remaining (default) / Follow-ups / All Buyers, compact cards, one outcome dropdown. Choosing an
+  outcome opens notes, follow-up date, New pre-approval sent and Save; nothing is saved until Save (`core_pab_api` action
+  `save`, one transaction). "Update notes / follow-up" saves without recording an outreach attempt.
+* Rules (one place: `core/preapproved-logic.js`, mirrored by `core_pab_summary`): Spoke with buyer = successful contact.
+  Left voicemail, No answer, Text/email sent = attempts that stay in Follow-ups. A follow-up date keeps a buyer in
+  Follow-ups; a date before today is overdue. No longer looking / Working with another lender = outreach resolved
+  (a new outcome reopens it). New pre-approval sent is tracked separately. Every outcome, note, pre-approval change and
+  assignment is kept with the name, date and time.
 * Uploads: the REASSIGNED TO column is the source of truth when it names an active LP. Blank, Jordan or unknown
   names are never auto-assigned (management review). Blanks never erase stored details; uploads never change
   outreach history, notes, follow-up dates or preapproval status. Buyers missing from a later file are kept.

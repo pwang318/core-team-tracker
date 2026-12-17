@@ -40,18 +40,35 @@ assert.equal(p.buyers.find(b => b.buyer_key === 'test, charlie').issue, 'Reassig
 assert.equal(p.buyers.find(b => b.buyer_key === 'test, echo').issue, 'Not on the assignment list (REASSIGNED TO)');
 assert.ok(P.parseWorkbook([{ name: 'X', rows: [['a', 'b']] }]).error);
 
-// Completion rules.
+// Outreach rules (one source of truth; public.core_pab_summary mirrors them).
+assert.ok(!P.OUTCOMES.some(o => o[0] === 'not_contacted'), '"Not contacted" is a status, not an outcome');
+assert.deepEqual(P.OUTCOMES.map(o => o[1]), ['Spoke with buyer', 'Left voicemail', 'No answer', 'Text/email sent', 'No longer looking', 'Working with another lender']);
+const T = '2026-12-17';
 const b = (o) => Object.assign({ closed: false, ever_spoke: false, follow_up_date: null, last_outcome: null, new_preapproval_sent: false, attempts: 0 }, o);
-const list = [b({ id: 1 }), b({ id: 2, last_outcome: 'voicemail', attempts: 1 }), b({ id: 3, last_outcome: 'spoke', ever_spoke: true, attempts: 2, new_preapproval_sent: true }),
-  b({ id: 4, last_outcome: 'not_looking', closed: true, attempts: 1 }), b({ id: 5, last_outcome: 'spoke', ever_spoke: true, follow_up_date: '2027-01-05', attempts: 1 }),
-  b({ id: 6, last_outcome: 'text_email', attempts: 1, follow_up_date: '2026-12-01' })];
-const B = P.buckets(list), ids = k => B[k].map(x => x.id);
-assert.deepEqual(ids('all'), [1, 2, 3, 4, 5, 6]);
-assert.deepEqual(ids('remaining'), [1, 2, 6], 'remaining = not closed and never spoke (attempts stay visible)');
-assert.deepEqual(ids('contacted'), [3, 5], 'only "spoke" counts as successful contact');
-assert.deepEqual(ids('followup'), [2, 5, 6], 'attempted-but-not-reached or a follow-up date');
-assert.deepEqual(ids('closed'), [4]);
-assert.deepEqual(ids('preapproval'), [3]);
+const list = [
+  b({ id: 1 }),                                                                                     // not contacted
+  b({ id: 2, last_outcome: 'voicemail', attempts: 1 }),                                             // attempt, no conversation -> follow-up
+  b({ id: 3, last_outcome: 'spoke', ever_spoke: true, attempts: 2, new_preapproval_sent: true }),   // successful contact, done
+  b({ id: 4, last_outcome: 'not_looking', closed: true, attempts: 1, follow_up_date: null }),        // outreach resolved
+  b({ id: 5, last_outcome: 'spoke', ever_spoke: true, follow_up_date: '2027-01-05', attempts: 1 }), // future follow-up commitment
+  b({ id: 6, last_outcome: 'text_email', attempts: 1, follow_up_date: '2026-12-01' }),              // overdue follow-up
+  b({ id: 7, new_preapproval_sent: true })                                                          // pre-approval alone is not outreach
+];
+const B = P.buckets(list, T), ids = k => B[k].map(x => x.id);
+assert.deepEqual(ids('all'), [1, 2, 3, 4, 5, 6, 7]);
+assert.deepEqual(ids('remaining'), [1, 7], 'remaining = no initial outreach attempt');
+assert.deepEqual(ids('completed'), [2, 3, 4, 5, 6], 'completed = at least one attempt, not necessarily a conversation');
+assert.equal(B.remaining.length + B.completed.length, B.all.length);
+assert.deepEqual(ids('contacted'), [3, 5], 'only "spoke" is a successful contact');
+assert.deepEqual(ids('followup'), [2, 5, 6], 'unsuccessful attempts and future commitments stay in Follow-ups');
+assert.deepEqual(ids('overdue'), [6]);
+assert.deepEqual(ids('resolved'), [4]);
+assert.deepEqual(ids('preapproval'), [3, 7], 'pre-approval tracked separately');
 assert.equal(B.attempts, 6);
-assert.deepEqual(P.sortForWork(list, '2026-12-17').map(x => x.id), [6, 1, 2, 5, 3, 4]);
+assert.deepEqual(P.sortForWork(list, T).map(x => x.id), [6, 5, 2, 1, 7, 3, 4], 'overdue first, then follow-ups by date, then not contacted');
+assert.equal(P.statusOf(list[3], T).text, 'Outreach resolved · No longer looking');
+assert.ok(!list.some(x => /closed/i.test(P.statusOf(x, T).text)), 'no "Closed" status');
+assert.equal(P.statusOf(list[5], T).key, 'overdue');
+assert.equal(P.statusOf(list[0], T).text, 'Not contacted');
+assert.equal(P.statusOf(list[1], T).text, 'Follow-up needed · Left voicemail');
 console.log('Preapproved Buyers logic tests passed');
