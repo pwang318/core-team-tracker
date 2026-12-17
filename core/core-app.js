@@ -130,11 +130,13 @@
       .then(function (r) { S.blocks = (r && r.blocks) || []; S.nextBlock = (r && r.next) || null; })
       .catch(function (e) { console.warn('Call schedule unavailable:', e.message); });
   }
-  function currentBlock() { var r = S.imports.filter(function (i) { return i.kind === 'postclose_calls' && i.status !== 'failed'; })[0]; return r ? r.plan_date : null; }
+  // Current campaign: the latest imported 30/60/90 report's call block; before the first report (or if the
+  // schedule cannot load) calls already due are shown as they were, so nothing disappears.
+  function currentBlock() { var r = S.imports.filter(function (i) { return i.kind === 'postclose_calls' && i.status !== 'failed'; })[0]; return r ? r.plan_date : ((S.nextBlock && S.nextBlock.block_date < today() ? S.nextBlock.block_date : null) || today()); }
   function postcloseReady() { return hasImport('postclose_calls') || hasImport('funded_units'); }
   function fmtClock(t) { var p = String(t || '').split(':'), h = +p[0], m = p[1] || '00'; if (!isFinite(h) || !String(t || '')) return ''; return (h % 12 || 12) + (m !== '00' ? ':' + m : '') + (h < 12 ? ' AM' : ' PM'); }
   function blockLabel(b) { if (!b) return 'Not scheduled'; return (b.block_date === today() ? 'Today' : fmtDate(b.block_date)) + ' · ' + fmtClock(b.starts_at) + '–' + fmtClock(b.ends_at) + ' ET'; }
-  function blockIsToday() { return !!(S.nextBlock && S.nextBlock.block_date === today()); }
+  function blockIsToday() { return !S.nextBlock || S.nextBlock.block_date === today(); }  // no schedule loaded: keep calls visible daily
 
   function clearCallAccess() {
     Object.assign(S, { tier: null, tasks: [], loans: {}, coverage: [], corrections: [], signoffs: [], imports: [], activityDay: null, activityIds: new Set(),
@@ -1403,7 +1405,7 @@
       var late = r.corr.filter(function (c) { return c.status !== 'resolved' && c.due_date < t0; });
       if (late.length) reasons.push(late.length + ' corrective action' + (late.length === 1 ? '' : 's') + ' past due');
       if (!reasons.length) return;
-      out.behind.push({ sev: r.overdue.length + pcLate.length + (r.sc === false ? 1 : 0) + late.length, sort: String(999 - tasks.length).padStart(3, '0'), lp: r.lp, who: r.lp, tasks: tasks,
+      out.behind.push({ sev: r.overdue.length + (r.sc === false ? 1 : 0) + late.length, sort: String(999 - tasks.length).padStart(3, '0'), lp: r.lp, who: r.lp, tasks: tasks,
         why: reasons.join(' · '),
         note: 'Hi ' + r.lp + ', quick check-in from the tracker: ' + reasons.join(', ') + '. Can you get these cleared today? Let me know if you need coverage or help.' });
     });
