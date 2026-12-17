@@ -85,8 +85,11 @@ vm.createContext(context);vm.runInContext(js,context);
  {agent_name:'Old Assigned',powerbi_level:'C',powerbi_last_seen_at:prior,relationship_status:'active'},
  {agent_name:'No Assignment',powerbi_level:'B',powerbi_last_seen_at:current,relationship_status:'active'}];
  const merged=merge([], [{agent_name:'New Agent',lp:null},{agent_name:'Prior Unassigned',lp:'Unassigned'},{agent_name:'Removed Marker',lp:'__REMOVED__'},{agent_name:'Old Assigned',lp:'Said'}],fresh);
- assert.deepEqual(Array.from(merged,x=>x.name).sort(),['New Agent','No Assignment','Prior Unassigned']);
- assert(merged.every(x=>x.lp==='Unassigned'&&!x.archived));
+ // Since Dec 14 shared active profiles define membership, including off-report relationships still assigned to an LP.
+ assert.deepEqual(Array.from(merged,x=>x.name).sort(),['New Agent','No Assignment','Old Assigned','Prior Unassigned']);
+ assert.equal(merged.find(x=>x.name==='Old Assigned').lp,'Said');
+ assert(merged.filter(x=>x.name!=='Old Assigned').every(x=>x.lp==='Unassigned'&&!x.archived));
+ assert(!merged.some(x=>x.name==='Removed Marker'||x.name==='Deleted Agent'),'removed and inactive stay out');
  assert.equal(merged.find(x=>x.name==='No Assignment')._assignmentAmbiguous,false);
  // Channel is an overlay on A, calculated from verified closings, not a stored grade.
  const channelRows=merge([{name:'Chris Reed',lp:'Said',level:'A'},{name:'Megan Lynch',lp:'Gavin',level:'A'},{name:'Nine Closes',lp:'Gavin',level:'A'},{name:'B Agent',lp:'Gavin',level:'B'}],
@@ -111,6 +114,7 @@ vm.createContext(context);vm.runInContext(js,context);
   {name:'False Match',level:'C',email:'a@notrockfordhomes.com'},
   {name:'Archived Rep',level:'C',email:'a@rockfordhomes.com',archived:true}
  ],[],[
+  {agent_name:'Rockford A',powerbi_level:'A'},
   {agent_name:'Rockford B',powerbi_level:'B',email:'r@rockfordhomes.net'},
   {agent_name:'Thrive C',powerbi_level:'C',brokerage:' Thrive '},
   {agent_name:'Thrive A',powerbi_level:'A',closes_past_year:10}

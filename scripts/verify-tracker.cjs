@@ -191,10 +191,11 @@ assert.ok(!ui.active.includes('Jordan')&&!ui.map.Jordan,'Jordan must not be on t
 for(const lp of ui.active){
   assert.deepEqual(JSON.parse(JSON.stringify(ui.map[lp])),fallback.scorecardMetrics(lp));
 }
-assert.equal(ui.team.apps_1003,60);
-assert.equal(ui.team.pre_approvals,30);
-assert.equal(ui.team.contracts,20);
-assert.equal(ui.team.ccrs_received,5);
+// Team weekly totals follow the active LP2 roster (four LP2s after Jordan's departure, Dec 17 2026).
+assert.equal(ui.team.apps_1003,50);
+assert.equal(ui.team.pre_approvals,24);
+assert.equal(ui.team.contracts,16);
+assert.equal(ui.team.ccrs_received,4);
 vm.runInContext("lpscCurrentLP='Gavin';lpscEditData={referred_leads_Mon:9,past_client_talks_Mon:7};lpscRenderEditTable()",ctx);
 const editor=node('lpsc-edit-body').innerHTML;
 assert(editor.includes('Applications (1003s)')&&editor.includes('CCRs received')&&editor.includes('% Goal')&&editor.includes('Remaining'));
