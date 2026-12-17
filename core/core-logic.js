@@ -221,6 +221,65 @@
     });
     return { rows: out, issues: issues, uniqueLoans: Object.keys(seen).length };
   }
+  /*
+   * "30-60-90 DAY CALLS" report: section rows "PAST 30 DAYS" / "PAST 60 DAYS" / "PAST 90 DAYS", a header row
+   * with "Loan Number", and call rows. Without section rows, the bucket comes from days since closing
+   * (asOf). Works for .xlsx and .csv (rows as arrays). Same call in several sheets/rows counts once.
+   */
+  function parsePostclose(rows, asOf) {
+    var hdr = null, bucket = null, out = [], issues = [], seen = {}, byBucket = { 30: 0, 60: 0, 90: 0 }, byLp = {};
+    var col = function (re) { for (var i = 0; hdr && i < hdr.length; i++) if (re.test(hdr[i])) return i; return -1; };
+    var idx = {};
+    (rows || []).forEach(function (r) {
+      if (!Array.isArray(r)) return;
+      var cells = r.map(function (c) { return clean(c); });
+      var first = cells[0] || '', rest = cells.slice(1).filter(Boolean).length;
+      var sec = /^past\s*(30|60|90)\s*days?$/i.exec(first);
+      if (sec && !rest) { bucket = +sec[1]; return; }
+      if (cells.some(function (c) { return /^loan number$/i.test(c); })) {
+        hdr = cells; idx = { loan: col(/^loan number$/i), lp: col(/loan (team member|partner)/i), borrower: col(/^borrower name$/i), close: col(/closing date|closed date/i) };
+        return;
+      }
+      if (!hdr || idx.loan < 0) return;
+      var loan = normalizeLoanNumber(r[idx.loan]);
+      if (!loan || /^none$/i.test(loan)) return;
+      var close = idx.close >= 0 ? toIsoDate(r[idx.close]) : null, b = bucket;
+      if (!b && close && asOf) { var days = (Date.parse(asOf) - Date.parse(close)) / 86400000; b = days <= 30 ? 30 : days <= 60 ? 60 : days <= 90 ? 90 : null; }
+      var o = { loan_number: loan, bucket: b, lp_name: idx.lp >= 0 ? clean(r[idx.lp]) : '', borrower_name: idx.borrower >= 0 ? clean(r[idx.borrower]) : '', closing: close };
+      o.lp_short = lpShort(o.lp_name);
+      if (!/^[0-9A-Za-z-]{4,30}$/.test(loan)) { issues.push({ type: 'bad_loan_number', loan_number: loan }); return; }
+      if (!b) { issues.push({ type: 'no_30_60_90_section', loan_number: loan }); return; }
+      var key = 'PC' + b + ':' + loan;
+      if (seen[key]) return;
+      seen[key] = true; out.push(o); byBucket[b]++;
+      var lk = o.lp_short || o.lp_name || 'Unassigned'; byLp[lk] = (byLp[lk] || 0) + 1;
+    });
+    if (!hdr || idx.loan < 0) return { error: 'No "Loan Number" column found', rows: [], issues: [] };
+    if (!out.length) return { error: 'No 30, 60 or 90-day call rows found', rows: [], issues: issues };
+    return { rows: out, issues: issues, uniqueCalls: out.length, byBucket: byBucket, byLp: byLp };
+  }
+  /*
+   * Biweekly call campaigns. The current campaign is the latest call block that has an imported report;
+   * its calls are tasks planned for that block plus incomplete calls carried forward from earlier blocks.
+   */
+  var POSTCLOSE_TYPES = ['pc30', 'pc60', 'pc90'];
+  function campaignCalls(tasks, blockDate) {
+    return (tasks || []).filter(function (t) {
+      if (POSTCLOSE_TYPES.indexOf(t.task_type) < 0 || t.status === 'cancelled' || !blockDate) return false;
+      if (t.plan_week === blockDate) return true;
+      // Carried forward: unfinished calls from an earlier block, or calls already due under the old rolling workflow.
+      if ((t.status === 'open' || t.status === 'attempted' || t.status === 'needs_review') && !!t.plan_week && t.plan_week < blockDate) return true;
+      return (t.status === 'open' || t.status === 'attempted') && !t.plan_week && !!t.due_date && t.due_date <= blockDate;
+    });
+  }
+  function campaignStats(calls, blockDate) {
+    var done = calls.filter(function (t) { return t.status === 'completed' || t.status === 'exception'; });
+    var left = calls.filter(function (t) { return t.status === 'open' || t.status === 'attempted' || t.status === 'needs_review'; });
+    return { all: calls, done: done, left: left, carried: calls.filter(function (t) { return t.plan_week !== blockDate; }),
+      byType: { pc30: calls.filter(function (t) { return t.task_type === 'pc30'; }), pc60: calls.filter(function (t) { return t.task_type === 'pc60'; }), pc90: calls.filter(function (t) { return t.task_type === 'pc90'; }) },
+      pct: calls.length ? Math.round(100 * done.length / calls.length) : null };
+  }
+
   function parseFunded(rows) {
     var m = mapRows(rows, FUNDED_COLS, ['loan_number', 'borrower_name', 'last_milestone', 'closed_date']);
     if (m.error) return { error: m.error, rows: [], issues: [] };
@@ -689,7 +748,7 @@
     toIsoDate: toIsoDate, toIsoTimestamp: toIsoTimestamp, postCloseDue: postCloseDue, quarterOf: quarterOf,
     quarterRange: quarterRange, monthRange: monthRange, dow: dow,
     clean: clean, lpShort: lpShort, hasBuyerAgent: hasBuyerAgent, isBrokerageName: isBrokerageName, normKey: normKey,
-    parsePipeline: parsePipeline, parseFunded: parseFunded,
+    parsePipeline: parsePipeline, parseFunded: parseFunded, parsePostclose: parsePostclose, campaignCalls: campaignCalls, campaignStats: campaignStats,
     validateTask: validateTask, validateException: validateException, friendlyError: friendlyError,
     effectiveOwner: effectiveOwner, workDueDate: workDueDate, suggestTuesdayRetry: suggestTuesdayRetry, currentTuesdayWork: currentTuesdayWork, tuesdayFollowupScheduled: tuesdayFollowupScheduled, tuesdayUpdateTextConfirmed: tuesdayUpdateTextConfirmed, bucket: bucket, isIssue: isIssue, daySummary: daySummary, resolvedOn: resolvedOn,
     referralMetrics: referralMetrics, uniqueReferrals: uniqueReferrals, duplicateNotes: duplicateNotes,

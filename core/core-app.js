@@ -118,11 +118,25 @@
   function apiAct(fn, args) { return rpc(fn, Object.assign({ p_key: activeKey(), p_actor: actor() }, args || {})); }
 
   // ================================================================ state
-  var S = { tier: null, tasks: [], loans: {}, coverage: [], corrections: [], signoffs: [], imports: [], activityDay: null, activityIds: new Set(), loadedAt: null, loading: null, error: null,
+  var S = { blocks: [], nextBlock: null, tier: null, tasks: [], loans: {}, coverage: [], corrections: [], signoffs: [], imports: [], activityDay: null, activityIds: new Set(), loadedAt: null, loading: null, error: null,
     lpFilter: null, cmdTab: 'overview', tuesdayStatus: 'open', cmdPeriod: 'week', records: null, planPeriod: 'year', ext: null, scorecards: null, _rec: {} };
   function isManager() { return S.tier === 'manager' || S.tier === 'admin'; }
   function canWrite() { return S.tier === 'team' || isManager(); }
   function hasImport(kind) { return S.imports.some(function (r) { return r.kind === kind; }); }
+  // 30/60/90-day call campaigns: one dedicated call block every other week (core_call_blocks).
+  function loadBlocks() {
+    if (!activeKey()) return Promise.resolve();
+    return rpc('core_api_call_blocks', { p_key: activeKey(), p_actor: actor(), p_action: 'list', p: {} })
+      .then(function (r) { S.blocks = (r && r.blocks) || []; S.nextBlock = (r && r.next) || null; })
+      .catch(function (e) { console.warn('Call schedule unavailable:', e.message); });
+  }
+  // Current campaign: the latest imported 30/60/90 report's call block; before the first report (or if the
+  // schedule cannot load) calls already due are shown as they were, so nothing disappears.
+  function currentBlock() { var r = S.imports.filter(function (i) { return i.kind === 'postclose_calls' && i.status !== 'failed'; })[0]; return r ? r.plan_date : ((S.nextBlock && S.nextBlock.block_date < today() ? S.nextBlock.block_date : null) || today()); }
+  function postcloseReady() { return hasImport('postclose_calls') || hasImport('funded_units'); }
+  function fmtClock(t) { var p = String(t || '').split(':'), h = +p[0], m = p[1] || '00'; if (!isFinite(h) || !String(t || '')) return ''; return (h % 12 || 12) + (m !== '00' ? ':' + m : '') + (h < 12 ? ' AM' : ' PM'); }
+  function blockLabel(b) { if (!b) return 'Not scheduled'; return (b.block_date === today() ? 'Today' : fmtDate(b.block_date)) + ' · ' + fmtClock(b.starts_at) + '–' + fmtClock(b.ends_at) + ' ET'; }
+  function blockIsToday() { return !S.nextBlock || S.nextBlock.block_date === today(); }  // no schedule loaded: keep calls visible daily
 
   function clearCallAccess() {
     Object.assign(S, { tier: null, tasks: [], loans: {}, coverage: [], corrections: [], signoffs: [], imports: [], activityDay: null, activityIds: new Set(),
@@ -164,7 +178,7 @@
         else if (mgrKey) setMgrKey(null);
         else setKey(null);
       }
-    }).then(function () { return loadScorecards(); }).finally(function () {
+    }).then(function () { return Promise.all([loadScorecards(), loadBlocks()]); }).finally(function () {
       S.loading = null;
       if (key !== activeKey()) return loadAll();
       renderAll();
@@ -215,7 +229,7 @@
         return '<details class="cx-card" data-core-script="' + type + '" style="margin-bottom:8px;padding:10px 14px">' +
           '<summary style="cursor:pointer"><b>' + esc(task.label) + '</b> · ' + esc(task.referral) + '</summary>' +
           '<p class="cx-note"><b>Call focus:</b> ' + esc(L.SCRIPT_NOTES[type]) + '</p></details>';
-      }).join('') + '<p class="cx-note">Monthly post-closing call block: first Thursday at 1 p.m.</p></div>';
+      }).join('') + '<p class="cx-note">30/60/90-day calls: one dedicated call block every other week (11 AM–12 PM ET unless the Production Manager moves it). Your dashboard shows the next block.</p></div>';
     anchor.after(category);
   }
 
@@ -384,6 +398,7 @@
     if ($('#view-core-command') && $('#view-core-command').classList.contains('active')) renderCommand();
     if ($('#view-core-plan') && $('#view-core-plan').classList.contains('active')) renderPlan();
     if ($('#view-production-manager.active')) renderCoaching();
+    paintPostcloseStatus();
     var d = $('.cx-overlay[data-task]'); if (d && !d.__dirty) renderDrawer(d.dataset.task);
   }
 
@@ -555,8 +570,7 @@
       var res = L.resolvedOn(t);
       return t.plan_week === tue || (isOpen(t) && t.due_date <= t0) || (t.due_date < tue && res && res >= L.addDays(tue, -1));
     });
-    var pcDue = function (type) { return mine.filter(function (t) { return t.task_type === type && isOpen(t) && t.due_date <= t0; }); };
-    var pcSoon = function (type) { return mine.filter(function (t) { return t.task_type === type && isOpen(t) && t.due_date > t0 && t.due_date <= L.addDays(t0, 7); }); };
+    var block = currentBlock(), camp = L.campaignStats(L.campaignCalls(S.tasks.filter(function (t) { return owner(t) === lp; }), block), block);
     return {
       'tue-assigned': tueAssigned,
       'tue-completed': tueAssigned.filter(function (t) { return t.status === 'completed'; }),
@@ -565,11 +579,13 @@
       'tue-overdue': tueAssigned.filter(function (t) { return isOpen(t) && L.workDueDate(t) < t0; }),
       'tue-ccr': tueAssigned.filter(function (t) { return t.borrower_outcome === 'conversation' && t.referral_requested; }),
       'tue-intros': tueAssigned.filter(function (t) { return t.referral_response === 'named_introduction'; }),
-      pc30: pcDue('pc30'), pc60: pcDue('pc60'), pc90: pcDue('pc90'), soon30: pcSoon('pc30'), soon60: pcSoon('pc60'), soon90: pcSoon('pc90'),
-      'pc-overdue': mine.filter(function (t) { return /^pc/.test(t.task_type) && isOpen(t) && L.workDueDate(t) < t0; }),
+      // Campaign view: this call block's calls plus unfinished calls carried forward. No daily overdue counts.
+      pc30: camp.byType.pc30, pc60: camp.byType.pc60, pc90: camp.byType.pc90, 'pc-all': camp.all, 'pc-done': camp.done, 'pc-left': camp.left,
+      'pc-carried': camp.carried, 'pc-pct': camp.pct, soon30: [], soon60: [], soon90: [], 'pc-overdue': [],
       issues: mine.filter(L.isIssue),
       journey: mine.filter(function (t) { return (t.task_type === 'contract' || t.task_type === 'preclose') && isOpen(t) && t.due_date <= L.addDays(t0, 7); }),
-      day: L.daySummary(mine, t0)
+      // 30/60/90-day calls belong to the call block, so they count toward daily work only on block day.
+      day: L.daySummary(blockIsToday() ? mine : mine.filter(function (t) { return !/^pc\d/.test(t.task_type); }), t0)
     };
   }
   // LP coaching (Production Command → LP coaching & leads). Live tracker data only:
@@ -666,7 +682,8 @@
   }
 
   var TILE_TITLES = { 'tue-assigned': 'Tuesday Updates assigned', 'tue-completed': 'Tuesday Updates completed', 'tue-remaining': 'Tuesday Updates remaining', 'tue-overdue': 'Overdue Tuesday Updates', 'tue-scheduled': 'Scheduled Tuesday follow-ups',
-    'tue-ccr': 'CCR requests completed', 'tue-intros': 'CCR introductions received', pc30: '30-day calls', pc60: '60-day calls', pc90: '90-day calls', 'pc-overdue': 'Overdue post-closing calls' };
+    'tue-ccr': 'CCR requests completed', 'tue-intros': 'CCR introductions received', pc30: '30-day calls', pc60: '60-day calls', pc90: '90-day calls', 'pc-overdue': 'Overdue post-closing calls',
+    'pc-all': 'All assigned 30/60/90-day calls', 'pc-done': 'Completed 30/60/90-day calls', 'pc-left': 'Remaining 30/60/90-day calls', 'pc-carried': 'Calls carried forward' };
 
   var publicLpSummary = null, publicLpLoading = null, publicLpFetchedAt = 0, publicLpTile = null;
   function publicLpCard(lp) {
@@ -751,7 +768,7 @@
       return;
     }
     var t0 = today(), B = lpBuckets(lp), loaded = !!S.loadedAt && !S.error;
-    var tr = hasImport('pipeline') && loaded, pr = hasImport('funded_units') && loaded;
+    var tr = hasImport('pipeline') && loaded, pr = postcloseReady() && loaded;
     var f = S.lpFilter && S.lpFilter.lp === lp ? S.lpFilter.key : null;
     var signed = S.signoffs.find(function (s) { return s.lp === lp && s.work_date === t0 && s.task_group === 'tuesday'; });
     var att = B['tue-remaining'].filter(function (t) { return t.status === 'attempted'; }).length;
@@ -769,21 +786,23 @@
       '</div></details>' +
       '<div class="cx-row" style="margin-top:14px">' +
       (tr && B['tue-scheduled'].length ? '<span class="cx-note">' + B['tue-scheduled'].length + ' scheduled for a later date.</span>' : '') + '</div></div>' : '';
-    var pc = panel === 'core-lp-postclosing' ? '<div class="cx-card" id="core-lp-postclosing" tabindex="-1"><div class="cx-head"><div><div class="cx-kicker">Primary workflow</div><h3>Post-Closing Calls</h3><div class="cx-sub">30, 60 and 90 days after closing. Service questions before the past-client referral ask.</div></div></div>' +
+    var pcN = function (k) { return pr ? String(B[k].length) : 'No data'; };
+    var pc = panel === 'core-lp-postclosing' ? '<div class="cx-card" id="core-lp-postclosing" tabindex="-1"><div class="cx-head"><div><div class="cx-kicker">Call campaign · every other week</div><h3>30/60/90-Day Calls</h3><div class="cx-sub">Make these calls in the dedicated call block. Service questions before the past-client referral ask (PCR). Unfinished calls carry into the next block.</div></div></div>' +
       '<div class="cx-tiles" style="margin-top:14px">' +
-      ['pc30', 'pc60', 'pc90'].map(function (k) {
-        var n = B[k].length, soon = B['soon' + k.slice(2)].length;
-        return tileHtml(k, k.slice(2) + '-day calls', countOrComplete(n, pr), pr ? (n ? 'Due now' : 'None due') + (soon ? ' · ' + soon + ' in next 7 days' : '') : (S.error ? 'Live funded data unavailable' : 'Funded Units not imported yet'), stateCls(n, pr), f === k);
-      }).join('') +
-      tileHtml('pc-overdue', 'Overdue calls', countOrComplete(B['pc-overdue'].length, pr), pr && B['pc-overdue'].length ? 'Carried forward until completed' : '', stateCls(B['pc-overdue'].length, pr, true), f === 'pc-overdue') +
-      '</div>' + (pr && f && f.indexOf('pc') === 0 ? worklistHtml(f, B) : (function () { var due = B.pc30.concat(B.pc60, B.pc90); return pr && due.length ? '<div style="margin-top:14px">' + listHtml(due) + '</div>' : ''; })()) + '</div>' : '';
+      '<div class="cx-tile" role="group" aria-label="Next call block" data-next-block><span class="t-label">Next call block</span><span class="t-val" style="font-size:16px">' + esc(blockLabel(S.nextBlock)) + '</span><span class="t-foot">' + (S.nextBlock && S.nextBlock.note ? esc(S.nextBlock.note) : 'Set by the Production Manager') + '</span></div>' +
+      tileHtml('pc-all', 'Total assigned', pcN('pc-all'), pr && B['pc-carried'].length ? B['pc-carried'].length + ' carried forward' : 'This call block', pr ? '' : 'is-na', f === 'pc-all') +
+      ['pc30', 'pc60', 'pc90'].map(function (k) { return tileHtml(k, k.slice(2) + '-day calls', pcN(k), pr ? B[k].filter(isOpen).length + ' remaining' : '', pr ? '' : 'is-na', f === k); }).join('') +
+      tileHtml('pc-done', 'Completed', pcN('pc-done'), '', pr ? '' : 'is-na', f === 'pc-done') +
+      tileHtml('pc-left', 'Remaining', countOrComplete(B['pc-left'].length, pr), '', stateCls(B['pc-left'].length, pr), f === 'pc-left') +
+      tileHtml('pc-left', 'Completion', pr && B['pc-pct'] !== null ? B['pc-pct'] + '%' : (pr ? '—' : 'No data'), pr ? B['pc-done'].length + ' of ' + B['pc-all'].length : '', pr ? '' : 'is-na', false) +
+      '</div>' + (pr && f && (f.indexOf('pc') === 0) ? worklistHtml(f, B) : (pr && B['pc-left'].length ? '<h4 style="margin-top:14px">Still to call · ' + B['pc-left'].length + '</h4>' + listHtml(B['pc-left']) : '')) + '</div>' : '';
     var issues = panel === 'core-supporting' && B.issues.length ? '<div class="cx-card" id="core-lp-concerns" tabindex="-1"><div class="cx-head"><h3>Client concerns</h3><span class="cx-chip chip-overdue">' + B.issues.length + '</span></div><div style="margin-top:12px">' + listHtml(B.issues) + '</div></div>' : '';
     var journey = panel === 'core-lp-journey' ? '<div class="cx-card" id="core-lp-journey" tabindex="-1"><div class="cx-head"><div><div class="cx-kicker">Client journey</div><h3>New contract and pre-closing calls</h3></div></div><div style="margin-top:12px">' + listHtml(B.journey, tr ? 'No calls due.' : 'Pipeline data unavailable.') + '</div></div>' : '';
-    var due = B.pc30.length + B.pc60.length + B.pc90.length;
+    var due = B['pc-left'].length;
     var corrections = panel === 'core-supporting' ? correctionsCard(lp) : '';
     var otherOpen = B.issues.length || S.corrections.some(function (c) { return c.lp === lp && (c.status === 'open' || c.status === 'reopened'); });
     // One list of every call due today, most urgent first, then shortcuts only for areas with work.
-    var seenCall = {}, todayCalls = [].concat(B.issues, B['tue-remaining'], B.pc30, B.pc60, B.pc90, B.journey.filter(function (t) { return t.due_date <= t0; }))
+    var seenCall = {}, todayCalls = [].concat(B.issues, B['tue-remaining'], blockIsToday() ? B['pc-left'] : [], B.journey.filter(function (t) { return t.due_date <= t0; }))
       .filter(function (t) { if (seenCall[t.id]) return false; seenCall[t.id] = 1; return true; });
     var urgency = function (t) {
       var l = S.loans[t.loan_number] || {}, close = ['tuesday', 'contract', 'preclose'].indexOf(t.task_type) >= 0 ? l.est_closing_date : null;
@@ -796,7 +815,7 @@
     var tiles = [
       B['tue-assigned'].length && lpShortcut('core-lp-tuesday', 'Tuesday updates', tr ? B['tue-remaining'].length + ' to call · ' + B['tue-scheduled'].length + ' scheduled' : 'Unavailable'),
       lpShortcut('core-lp-builder', 'Builder follow-ups', bStatus).replace('<button ', builderIdle(bStatus) ? '<button style="display:none" ' : '<button '),
-      (due || B['pc-overdue'].length) && lpShortcut('core-lp-postclosing', '30/60/90-day calls', pr ? due + ' due' : 'Unavailable'),
+      (due || B['pc-all'].length || S.nextBlock) && lpShortcut('core-lp-postclosing', '30/60/90-day calls', pr ? due + ' to call · ' + blockLabel(S.nextBlock) : 'Unavailable'),
       B.journey.length && lpShortcut('core-lp-journey', 'Contract & pre-closing', tr ? B.journey.length + ' due' : 'Unavailable'),
       otherOpen && lpShortcut('core-supporting', 'Concerns & actions', 'Review'),
       lpShortcut('core-scorecard-card', 'My scorecard', 'Open scorecard')
@@ -876,7 +895,7 @@
   function worklistHtml(k, B) {
     var list = B[k] || [], isPcN = /^pc\d/.test(k);
     if (isPcN) list = list.concat(B['soon' + k.slice(2)] || []);
-    return '<div class="cx-card" id="core-worklist" style="margin-top:12px"><div class="cx-head"><h3>' + esc(TILE_TITLES[k] || '') + (isPcN ? ' due now and next 7 days' : '') + '</h3><button type="button" class="cx-btn sm ghost" data-tile="">Close</button></div><div style="margin-top:12px">' + listHtml(list, 'Nothing in this list.') + '</div></div>';
+    return '<div class="cx-card" id="core-worklist" style="margin-top:12px"><div class="cx-head"><h3>' + esc(TILE_TITLES[k] || '') + (isPcN ? ' in this call block' : '') + '</h3><button type="button" class="cx-btn sm ghost" data-tile="">Close</button></div><div style="margin-top:12px">' + listHtml(list, 'Nothing in this list.') + '</div></div>';
   }
 
   // ================================================================ task drawer
@@ -1381,13 +1400,12 @@
     teamStats(periodRange('week')).forEach(function (r) {
       var reasons = [], tasks = r.overdue.slice();
       if (r.overdue.length) reasons.push(r.overdue.length + ' overdue call' + (r.overdue.length === 1 ? '' : 's'));
-      var pcLate = r.mine.filter(function (t) { return /^pc/.test(t.task_type) && isOpen(t) && L.workDueDate(t) < t0 && r.overdue.indexOf(t) < 0; });
-      if (pcLate.length) { reasons.push(pcLate.length + ' post-closing call' + (pcLate.length === 1 ? '' : 's') + ' overdue'); tasks = tasks.concat(pcLate); }
+      // 30/60/90-day calls run in biweekly call blocks; unfinished calls carry forward, so no daily overdue alert.
       if (r.sc === false && (dow >= 3 || dow === 0)) reasons.push('scorecard not entered this week');
       var late = r.corr.filter(function (c) { return c.status !== 'resolved' && c.due_date < t0; });
       if (late.length) reasons.push(late.length + ' corrective action' + (late.length === 1 ? '' : 's') + ' past due');
       if (!reasons.length) return;
-      out.behind.push({ sev: r.overdue.length + pcLate.length + (r.sc === false ? 1 : 0) + late.length, sort: String(999 - tasks.length).padStart(3, '0'), lp: r.lp, who: r.lp, tasks: tasks,
+      out.behind.push({ sev: r.overdue.length + (r.sc === false ? 1 : 0) + late.length, sort: String(999 - tasks.length).padStart(3, '0'), lp: r.lp, who: r.lp, tasks: tasks,
         why: reasons.join(' · '),
         note: 'Hi ' + r.lp + ', quick check-in from the tracker: ' + reasons.join(', ') + '. Can you get these cleared today? Let me know if you need coverage or help.' });
     });
@@ -1500,7 +1518,7 @@
       bindAccess(host);
       return;
     }
-    var tabs = [['overview', 'Needs attention'], ['tuesday', 'Tuesday updates'], ['coaching', 'Coaching']];
+    var tabs = [['overview', 'Needs attention'], ['tuesday', 'Tuesday updates'], ['postclose', '30/60/90 calls'], ['coaching', 'Coaching']];
     var more = [['records', 'Call records'], ['data', 'Weekly imports'], ['scorecards', 'Scorecards'], ['production', 'Production metrics'], ['unassigned', 'Assign loans'], ['funding', 'Funding review'], ['coverage', 'Coverage'], ['corrections', 'Corrective actions']];
     var p = S.cmdPeriod;
     var toolsOpen = !!($('[data-command-tools]', host) || {}).open || more.some(function (tool) { return tool[0] === S.cmdTab; });
@@ -1528,6 +1546,7 @@
     var ps = $('[data-cx="period"]', host); if (ps) ps.addEventListener('change', function () { S.cmdPeriod = ps.value; renderCommand(); });
     var ex = $('[data-cx="export"]', host); if (ex) ex.addEventListener('click', function () { exportWorkbook(p); });
     wireCommandBody(host);
+    if (S.cmdTab === 'postclose') wirePostclose(host);
     if (S.cmdTab === 'production' && !S.ext) loadExternal();
   }
   function freshnessLine() {
@@ -1558,6 +1577,7 @@
     var range = periodRange(period); S._rec = {};
     if (tab === 'overview') return overviewBody(range, period);
     if (tab === 'tuesday') return tuesdayWorklist();
+    if (tab === 'postclose') return postcloseBody();
     if (tab === 'records') return recordsBody();
     if (tab === 'scorecards') return scorecardsBody();
     if (tab === 'production') return productionBody(range, period);
@@ -1567,6 +1587,79 @@
     if (tab === 'corrections') return correctionsBody();
     if (tab === 'data') return dataBody();
     return '';
+  }
+  // ================================================================ 30/60/90-day call campaigns (Production Manager)
+  function postcloseBody() {
+    var block = currentBlock(), team = { all: [], done: [], left: [], carried: [] }, rows = [];
+    var active = (L.ACTIVE_LPS || LPS).filter(function (lp) { return LPS.indexOf(lp) >= 0; });
+    var calls = L.campaignCalls(S.tasks, block);
+    active.forEach(function (lp) {
+      var st = L.campaignStats(calls.filter(function (t) { return owner(t) === lp; }), block);
+      if (!st.all.length) return;
+      ['all', 'done', 'left', 'carried'].forEach(function (k) { team[k] = team[k].concat(st[k]); });
+      rows.push('<tr><td><b>' + esc(lp) + '</b></td><td class="cx-num">' + numCell(st.all.length, reg('pcc-' + lp + '-all', lp + ' · all calls', st.all)) + '</td>' +
+        ['pc30', 'pc60', 'pc90'].map(function (ty) { return '<td class="cx-num">' + numCell(st.byType[ty].length, reg('pcc-' + lp + '-' + ty, lp + ' · ' + typeLabel(ty) + 's', st.byType[ty])) + '</td>'; }).join('') +
+        '<td class="cx-num">' + numCell(st.done.length, reg('pcc-' + lp + '-done', lp + ' · completed', st.done)) + '</td><td class="cx-num">' + numCell(st.left.length, reg('pcc-' + lp + '-left', lp + ' · outstanding', st.left)) + '</td>' +
+        '<td class="cx-num">' + numCell(st.carried.length, reg('pcc-' + lp + '-carried', lp + ' · carried forward', st.carried)) + '</td><td class="cx-num"><b>' + (st.pct === null ? '—' : st.pct + '%') + '</b></td></tr>');
+    });
+    var orphan = calls.filter(function (t) { return active.indexOf(owner(t)) < 0 && t.status !== 'completed' && t.status !== 'exception'; });
+    var teamPct = team.all.length ? Math.round(100 * team.done.length / team.all.length) : null;
+    var mgr = isManager(), t0 = today();
+    var upcoming = (S.blocks || []).filter(function (b) { return b.block_date >= t0; });
+    var past = (S.blocks || []).filter(function (b) { return b.block_date < t0 || b.block_date === block; });
+    var hist = past.map(function (b) {
+      var bc = S.tasks.filter(function (t) { return /^pc\d/.test(t.task_type) && t.plan_week === b.block_date && t.status !== 'cancelled'; });
+      var d = bc.filter(function (t) { return t.status === 'completed' || t.status === 'exception'; }).length;
+      return bc.length ? '<tr><td>' + esc(fmtDate(b.block_date)) + '</td><td class="cx-num">' + numCell(bc.length, reg('pch-' + b.block_date, 'Call block ' + fmtDate(b.block_date), bc)) + '</td><td class="cx-num">' + d + '</td><td class="cx-num"><b>' + Math.round(100 * d / bc.length) + '%</b></td></tr>' : '';
+    }).join('');
+    var imports = S.imports.filter(function (i) { return i.kind === 'postclose_calls'; });
+    var schedRow = function (b) {
+      return '<tr data-block-row="' + esc(b.id) + '"' + (b.status === 'cancelled' ? ' style="opacity:.55"' : '') + '><td>' + (mgr ? '<input type="date" value="' + esc(b.block_date) + '" data-bk="date" aria-label="Call block date">' : esc(fmtDate(b.block_date))) + '</td>' +
+        '<td>' + (mgr ? '<input type="time" value="' + esc(String(b.starts_at).slice(0, 5)) + '" data-bk="start" aria-label="Start time"> – <input type="time" value="' + esc(String(b.ends_at).slice(0, 5)) + '" data-bk="end" aria-label="End time">' : esc(fmtClock(b.starts_at) + '–' + fmtClock(b.ends_at))) + '</td>' +
+        '<td>' + (b.status === 'cancelled' ? 'Cancelled' : 'Scheduled') + (b.note ? ' · <span class="cx-muted">' + esc(b.note) + '</span>' : '') + '</td>' +
+        (mgr ? '<td><button type="button" class="cx-btn sm" data-bk-save>Save</button> ' + (b.status === 'cancelled' ? '' : '<button type="button" class="cx-btn sm ghost" data-bk-cancel>Cancel block</button>') + '</td>' : '') + '</tr>';
+    };
+    return '<div class="cx-stack">' +
+      '<div class="cx-card"><div class="cx-head"><div><div class="cx-kicker">Call campaign</div><h3>30/60/90-day calls · ' + (block ? 'block of ' + esc(fmtDate(block)) : 'no report imported yet') + '</h3>' +
+      '<div class="cx-sub">Next call block: <b>' + esc(blockLabel(S.nextBlock)) + '</b>. Unfinished calls carry forward to the next block.</div></div></div>' +
+      '<div class="cx-tiles" style="margin-top:12px">' +
+      tileHtml('rec:' + reg('pcc-team-all', 'All campaign calls', team.all), 'Team calls', String(team.all.length), team.carried.length + ' carried forward', '', false) +
+      tileHtml('rec:' + reg('pcc-team-done', 'Completed calls', team.done), 'Completed', String(team.done.length), '', '', false) +
+      tileHtml('rec:' + reg('pcc-team-left', 'Outstanding calls', team.left), 'Outstanding', String(team.left.length), '', team.left.length ? '' : 'is-complete', false) +
+      tileHtml('rec:' + reg('pcc-team-left2', 'Outstanding calls', team.left), 'Team completion', teamPct === null ? '—' : teamPct + '%', '', '', false) +
+      tileHtml('rec:' + reg('pcc-orphan', 'Calls without an active LP', orphan), 'Need an LP', String(orphan.length), orphan.length ? 'Assign in Reports & tools → Assign loans' : 'None', orphan.length ? 'is-alert' : 'is-complete', false) +
+      '</div>' +
+      (rows.length ? '<div class="cx-table-wrap" style="margin-top:12px"><table class="cx-table"><thead><tr><th>LP</th><th>Assigned</th><th>30-day</th><th>60-day</th><th>90-day</th><th>Completed</th><th>Outstanding</th><th>Carried</th><th>Completion</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>' : '<div class="cx-empty" style="margin-top:10px">No campaign calls yet. Upload the 30/60/90 report in Weekly Data Hub.</div>') +
+      (orphan.length ? '<div class="cx-row" style="margin-top:10px"><button type="button" class="cx-btn" data-tab-go="unassigned">Assign these loans</button></div>' : '') + '</div>' +
+      '<div class="cx-card"><h3>Call block schedule</h3><p class="cx-note">Every other week. ' + (mgr ? 'Change a date or time for holidays, then Save. New blocks are added automatically every two weeks after the last one.' : 'Only the Production Manager can change the schedule.') + '</p>' +
+      '<div class="cx-table-wrap"><table class="cx-table"><thead><tr><th>Date</th><th>Time (ET)</th><th>Status</th>' + (mgr ? '<th></th>' : '') + '</tr></thead><tbody>' + upcoming.map(schedRow).join('') + '</tbody></table></div>' +
+      (mgr ? '<div class="cx-row" style="margin-top:10px"><input type="date" data-bk-new-date aria-label="New call block date"><input type="time" value="11:00" data-bk-new-start aria-label="Start"><input type="time" value="12:00" data-bk-new-end aria-label="End"><button type="button" class="cx-btn" data-bk-add>Add call block</button></div>' : '') +
+      '<div data-bk-msg role="status"></div></div>' +
+      '<div class="cx-card"><h3>Campaign history</h3>' + (hist ? '<div class="cx-table-wrap"><table class="cx-table"><thead><tr><th>Call block</th><th>Calls</th><th>Completed</th><th>Completion</th></tr></thead><tbody>' + hist + '</tbody></table></div>' : '<div class="cx-empty">History starts with the first imported call block.</div>') + '</div>' +
+      '<div class="cx-card"><h3>Import history &amp; assignment exceptions</h3>' + (imports.length ? imports.map(function (i) {
+        var ex = Array.isArray(i.exceptions) ? i.exceptions : [];
+        return '<details style="margin-top:6px"><summary>' + esc(fmtTime(i.imported_at)) + ' · ' + esc(i.file_name || '') + ' · block ' + esc(fmtDate(i.plan_date)) + ' · ' + i.accepted_rows + ' calls, ' + i.tasks_created + ' new · ' + ex.length + ' exception' + (ex.length === 1 ? '' : 's') + '</summary>' +
+          (ex.length ? '<ul>' + ex.map(function (e) { return '<li>' + esc((e.borrower || '') + ' · loan ' + (e.loan || '') + (e.bucket ? ' · ' + e.bucket + '-day' : '') + ': ' + (e.issue || '')) + '</li>'; }).join('') + '</ul>' : '<p class="cx-note">No exceptions.</p>') + '</details>';
+      }).join('') : '<div class="cx-empty">No 30/60/90 reports imported yet.</div>') + '</div></div>';
+  }
+  function wirePostclose(host) {
+    var msg = $('[data-bk-msg]', host);
+    var save = function (action, p) {
+      if (msg) msg.innerHTML = '<div class="cx-note">Saving…</div>';
+      return apiAct('core_api_call_blocks', { p_action: action, p: p }).then(function (r) {
+        S.blocks = (r && r.blocks) || []; S.nextBlock = (r && r.next) || null; toast('Call schedule saved'); renderCommand();
+      }).catch(function (e) { if (msg) msg.innerHTML = '<div class="cx-err">' + esc(friendlyServerError(e)) + '</div>'; });
+    };
+    $all('[data-block-row]', host).forEach(function (row) {
+      var id = row.getAttribute('data-block-row'), v = function (k) { var el = $('[data-bk="' + k + '"]', row); return el ? el.value : null; };
+      var sb = $('[data-bk-save]', row); if (sb) sb.addEventListener('click', function () { save('save', { id: id, block_date: v('date'), starts_at: v('start'), ends_at: v('end') }); });
+      var cb = $('[data-bk-cancel]', row); if (cb) cb.addEventListener('click', function () { save('cancel', { id: id, note: 'Cancelled by ' + actor() }); });
+    });
+    var add = $('[data-bk-add]', host);
+    if (add) add.addEventListener('click', function () {
+      var d = $('[data-bk-new-date]', host).value; if (!d) { toast('Choose a date first', true); return; }
+      save('save', { block_date: d, starts_at: $('[data-bk-new-start]', host).value, ends_at: $('[data-bk-new-end]', host).value });
+    });
   }
   function tuesdayWorklist() {
     if (!hasImport('pipeline') || S.error) return '<div class="cx-empty">Live Tuesday updates are unavailable. Check the pipeline report under Tools and reporting.</div>';
@@ -1648,8 +1741,6 @@
       if (r.tue.required.length >= 3 && pctOf(r.tue.asked.length, r.tue.required.length) < 80) items.push([lp, 'CCR ask documented on ' + pctOf(r.tue.asked.length, r.tue.required.length) + '% of assigned Tuesday Updates.', 'Role-play the 7-day referral question; recheck next Tuesday.', r.tue.missing]);
       var att = r.tue.attempted.filter(function (t) { return t.status !== 'completed'; });
       if (att.length >= 3) items.push([lp, att.length + ' Tuesday Updates reached only voicemail or text.', 'Agree a second call window and text to schedule a time.', att]);
-      var pcO = r.mine.filter(function (t) { return /^pc/.test(t.task_type) && isOpen(t) && L.workDueDate(t) < t0; });
-      if (pcO.length) items.push([lp, pcO.length + ' post-closing calls overdue.', 'Block a weekly post-closing call hour and clear the oldest first.', pcO]);
       if (r.dupes.length) items.push([lp, r.dupes.length + ' set(s) of identical notes across different borrowers.', 'Review together; notes must describe the actual conversation.', [].concat.apply([], r.dupes)]);
       if (r.sc === false) items.push([lp, 'Scorecard not entered this week.', 'Enter this week\'s scorecard before the week closes.', []]);
       var late = r.corr.filter(function (c) { return c.status !== 'resolved' && c.due_date < t0; });
@@ -1893,6 +1984,69 @@
     host.querySelector('input').addEventListener('change', function () { previewImport(this, host); });
     card.querySelector('[data-pipeline-open]').onclick = function () { S.cmdTab = 'data'; openView('core-command'); };
   }
+  // Weekly Data Hub · 30/60/90-Day Calls (permanent self-service upload, .xlsx or .csv)
+  function mountPostcloseHub() {
+    var hub = document.getElementById('ctWeeklyOpsHub');
+    if (!hub || hub.querySelector('[data-core-postclose-hub]')) return;
+    var grid = hub.querySelector('.ct-v56-hubgrid') || hub;
+    var card = document.createElement('div'); card.className = 'ct-v56-hubcard'; card.setAttribute('data-core-postclose-card', '');
+    card.innerHTML = '<div class="ct-v56-kicker">CALL CAMPAIGN</div><h3>30/60/90-Day Calls</h3><p>Upload the 30-60-90 DAY CALLS report (Excel or CSV) before each call block.</p>' +
+      '<div data-core-postclose-hub><div data-pc-status class="cx-small"></div>' +
+      '<label data-pc-drop style="display:block;margin-top:8px;border:2px dashed #b9cfdd;border-radius:10px;padding:14px;text-align:center;cursor:pointer">Drop the report here or <u>choose a file</u>' +
+      '<input type="file" accept=".xlsx,.xls,.csv" aria-label="Choose 30/60/90-day calls report" data-pc-file style="display:block;margin:8px auto 0"></label>' +
+      '<div data-pc-preview role="status" style="margin-top:8px"></div></div>';
+    grid.appendChild(card);
+    var host = card.querySelector('[data-core-postclose-hub]'), drop = card.querySelector('[data-pc-drop]');
+    card.querySelector('[data-pc-file]').addEventListener('change', function () { if (this.files && this.files[0]) previewPostclose(this.files[0], host); this.value = ''; });
+    ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.style.background = '#eef6fb'; }); });
+    ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.style.background = ''; }); });
+    drop.addEventListener('drop', function (e) { var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) previewPostclose(f, host); });
+    paintPostcloseStatus();
+  }
+  function paintPostcloseStatus() {
+    var el = document.querySelector('[data-core-postclose-hub] [data-pc-status]'); if (!el) return;
+    var last = S.imports.filter(function (i) { return i.kind === 'postclose_calls' && i.status !== 'failed'; })[0];
+    el.innerHTML = (last ? 'Last successful upload: <b>' + esc(fmtTime(last.imported_at)) + '</b> · ' + last.accepted_rows + ' calls · block ' + esc(fmtDate(last.plan_date)) : 'No 30/60/90 report uploaded yet.') +
+      '<br>Next call block: <b>' + esc(blockLabel(S.nextBlock)) + '</b>';
+  }
+  function previewPostclose(file, host) {
+    var box = $('[data-pc-preview]', host);
+    if (!/\.(xlsx|xls|csv)$/i.test(file.name)) { box.innerHTML = '<div class="cx-err">Choose an .xlsx or .csv file.</div>'; return; }
+    box.innerHTML = '<div class="cx-note">Reading ' + esc(file.name) + '…</div>';
+    var blocks = (S.blocks || []).filter(function (b) { return b.status === 'scheduled' && b.block_date >= L.addDays(today(), -14); });
+    var defBlock = (S.nextBlock && S.nextBlock.block_date) || (blocks[0] && blocks[0].block_date) || today();
+    loadXlsx().then(function (X) { return file.arrayBuffer().then(function (buf) { return X.read(buf, { type: 'array', cellDates: true }); }); }).then(function (wb) {
+      var X = window.XLSX, rows = [];
+      // Every sheet: the same call on a per-LP sheet and the combined sheet counts once.
+      wb.SheetNames.forEach(function (n) { rows = rows.concat(X.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null })); rows.push([]); });
+      var p = L.parsePostclose(rows, defBlock);
+      if (p.error) { box.innerHTML = '<div class="cx-err">' + esc(p.error) + '. This does not look like the 30-60-90 DAY CALLS report. Nothing was imported.</div>'; return; }
+      var keys = {}; S.tasks.forEach(function (t) { keys[t.task_key] = t; });
+      var active = L.ACTIVE_LPS || LPS, isNew = 0, done = 0, unmatched = [];
+      p.rows.forEach(function (r) {
+        var t = keys['PC' + r.bucket + ':' + r.loan_number], loan = S.loans[r.loan_number];
+        if (!t) isNew++; else if (t.status === 'completed' || t.status === 'exception') done++;
+        if (!loan) unmatched.push(r.borrower_name + ' · loan ' + r.loan_number + ' · not in CORE');
+        else if (active.indexOf(loan.lp_owner) < 0) unmatched.push(r.borrower_name + ' · loan ' + r.loan_number + ' · ' + (loan.lp_owner ? loan.lp_owner + ' is not an active LP' : 'no LP assigned'));
+      });
+      box.innerHTML = '<div class="cx-card" style="padding:12px"><b>' + esc(file.name) + '</b><br><span class="cx-small">' + p.uniqueCalls + ' calls · 30-day ' + p.byBucket[30] + ' · 60-day ' + p.byBucket[60] + ' · 90-day ' + p.byBucket[90] + '<br>' +
+        isNew + ' new · ' + (p.uniqueCalls - isNew) + ' already on file' + (done ? ' (' + done + ' completed, stay completed)' : '') + '<br>By LP in report: ' + esc(Object.keys(p.byLp).map(function (k) { return k + ' ' + p.byLp[k]; }).join(', ')) + '</span>' +
+        (p.issues.length ? '<div class="cx-warn" style="margin-top:8px">' + p.issues.length + ' row(s) skipped (no loan number or no 30/60/90 section).</div>' : '') +
+        (unmatched.length ? '<div class="cx-warn" style="margin-top:8px"><b>' + unmatched.length + ' need an LP assignment</b> (go to management review, not to a departed LP):<ul style="margin:4px 0 0 16px">' + unmatched.map(function (u) { return '<li>' + esc(u) + '</li>'; }).join('') + '</ul></div>' : '') +
+        '<label class="cx-f">Call block</label><select data-pc-block>' + opts(blocks.map(function (b) { return [b.block_date, blockLabel(b)]; }), defBlock) + '</select>' +
+        '<div class="cx-row" style="margin-top:10px"><button type="button" class="cx-btn primary" data-pc-run>Import ' + p.uniqueCalls + ' calls</button></div><div data-pc-result></div></div>';
+      $('[data-pc-run]', box).addEventListener('click', function (e) {
+        var btn = e.target; btn.disabled = true; btn.textContent = 'Importing…';
+        var send = p.rows.map(function (r) { return { loan_number: r.loan_number, bucket: r.bucket, lp_name: r.lp_name, borrower_name: r.borrower_name }; });
+        ensureImportAccess().then(function () { return apiAct('core_import_postclose', { p_rows: send, p_file: file.name, p_block: $('[data-pc-block]', box).value }); }).then(function (r) {
+          var ex = (r.exceptions || []).filter(function (x) { return !x.info; });
+          box.innerHTML = '<div class="cx-ok" style="margin-top:8px">✓ ' + esc(file.name) + ' imported for ' + esc(fmtDate(r.block_date)) + ': ' + r.accepted + ' calls (' + r.created + ' new, ' + r.existing + ' already on file; ' + r.reopened + ' reopened, ' + r.brought_forward + ' moved up to this block, ' + r.already_done + ' already completed), ' + r.duplicates + ' duplicate rows ignored.' +
+            (ex.length ? ' <b>' + ex.length + ' sent to review</b>: ' + esc(ex.map(function (x) { return (x.borrower || x.loan) + ' (' + x.issue + ')'; }).join('; ')) : '') + '</div>';
+          return loadAll().then(paintPostcloseStatus);
+        }).catch(function (err) { var res = $('[data-pc-result]', box); if (res) res.innerHTML = '<div class="cx-err" style="margin-top:8px">Upload not confirmed. ' + esc(friendlyServerError(err)) + ' Nothing changed if this message appears before a success message.</div>'; btn.disabled = false; btn.textContent = 'Retry import'; });
+      });
+    }).catch(function (e) { box.innerHTML = '<div class="cx-err">' + esc(e.message) + '</div>'; });
+  }
   function previewImport(inp, host) {
     var kind = inp.getAttribute('data-imp'), box = $('[data-preview="' + kind + '"]', host), file = inp.files && inp.files[0];
     if (!file || !box) return;
@@ -2002,13 +2156,13 @@
     var available = S.tier && S.loadedAt && !S.error;
     var counts = available ? LPS.map(lpBuckets) : [];
     var tuesday = available && hasImport('pipeline') ? counts.reduce(function (n, b) { return n + b['tue-remaining'].length; }, 0) : null;
-    var postClosing = available && hasImport('funded_units') ? counts.reduce(function (n, b) { return n + b.pc30.length + b.pc60.length + b.pc90.length; }, 0) : null;
+    var postClosing = available && postcloseReady() ? counts.reduce(function (n, b) { return n + b['pc-left'].length; }, 0) : null;
     var scorecards = available ? LPS.map(function (lp) { return scorecardFor(lp, L.weekMonday(date)); }) : [];
     var missing = scorecards.length && scorecards.every(function (row) { return row !== null; }) ? scorecards.filter(function (row) { return row === false; }).length : null;
     return '<section class="cx-card"><div class="cx-head"><div><h3>Start this week</h3><div class="cx-sub">Week of ' + esc(fmtDate(L.weekMonday(date))) + ' · Current team work</div></div></div>' +
       '<div class="cx-tiles" style="margin-top:12px">' +
       lpShortcut('execution-tuesday', 'Tuesday updates', tuesday === null ? 'Unavailable' : tuesday + ' open') +
-      lpShortcut('execution-calls', '30/60/90-day calls', postClosing === null ? 'Unavailable' : postClosing + ' due now') +
+      lpShortcut('execution-calls', '30/60/90-day calls', postClosing === null ? 'Unavailable' : postClosing + ' to call · ' + blockLabel(S.nextBlock)) +
       lpShortcut('execution-coaching', 'Weekly scorecards & coaching', missing === null ? 'Unavailable' : missing + ' scorecards missing') +
       '</div></section>';
   }
@@ -2273,8 +2427,8 @@
   // ================================================================ boot
   function boot() {
     try { injectShell(); } catch (e) { console.error('CORE module shell', e); }
-    mountFundedHub();
-    var hubObserver = new MutationObserver(function () { mountFundedHub(); });
+    mountFundedHub(); mountPostcloseHub();
+    var hubObserver = new MutationObserver(function () { mountFundedHub(); mountPostcloseHub(); });
     var hubView = document.getElementById('view-data-hub');
     if (hubView) hubObserver.observe(hubView, { childList: true, subtree: true });
     var view = new URLSearchParams(location.search).get('view');
