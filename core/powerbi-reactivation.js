@@ -32,7 +32,7 @@
   var TASKS_PER_DAY=8;
   var DIRECTOR="Nyny";
   // Verified aliases: the same person written differently in Power BI and the tracker.
-  var VERIFIED_ALIASES={"heather minor":"heather henry minor","heather minier":"heather henry minor","yvetta":"yvetta harrison","slavi jordanov":"slavisha jordanov","sasha antonova":"alexandra antonova","sarah shumaker":"sarah schumaker","calum dilbert":"calvin dibert","jennifer hochmiller":"jenny hochmiller"};
+  var VERIFIED_ALIASES={"heather minor":"heather henry minor","heather minier":"heather henry minor","yvetta":"yvetta harrison","slavi jordanov":"slavisha jordanov","sasha antonova":"alexandra antonova","sarah shumaker":"sarah schumaker","calum dilbert":"calvin dibert","jennifer hochmiller":"jenny hochmiller","jordan hollibaugh":"jordan holibaugh"}; // Holibaugh confirmed by Nyny 12/17/2026
   // Director-confirmed correct spellings (12/8/2026): suggested keeper when a Director reviews a duplicate.
   var PREFERRED_NAMES=["sarah schumaker","calvin dibert","jenny hochmiller"];
   var STRATEGIC_NAMES=["lyndsay myers","micah myers","morgan stone","ian temple","brian pol","addie ashworth","katie mastroianni","jennifer mcintyre","keisha todhunter"];
