@@ -998,7 +998,7 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
 <div style="font-size:10.5px;font-weight:700;color:#071B37;text-transform:uppercase;letter-spacing:.04em;margin-bottom:7px">Partner Ownership</div>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
 <div class="cm-field" style="margin:0"><label>RM Owner</label><select id="lp-cm-rm-owner" style="width:100%;padding:8px 11px;border:1px solid var(--border);border-radius:7px;font-size:13px;font-family:inherit;color:var(--text)"><option value="">Unassigned</option><option value="Amanda">Amanda</option><option value="Nyny">Nyny</option></select></div>
-<div class="cm-field" style="margin:0"><label>LP Owner</label><select id="lp-cm-lp-owner" style="width:100%;padding:8px 11px;border:1px solid var(--border);border-radius:7px;font-size:13px;font-family:inherit;color:var(--text)"><option value="Unassigned">Unassigned</option><option value="Gavin">Gavin</option><option value="Karen">Karen</option><option value="Osgood">Osgood</option><option value="Jordan">Jordan</option><option value="Said">Said</option><option value="Isaak">Isaak</option></select></div>
+<div class="cm-field" style="margin:0"><label>LP Owner</label><select id="lp-cm-lp-owner" style="width:100%;padding:8px 11px;border:1px solid var(--border);border-radius:7px;font-size:13px;font-family:inherit;color:var(--text)"><option value="Unassigned">Unassigned</option><option value="Gavin">Gavin</option><option value="Karen">Karen</option><option value="Osgood">Osgood</option><option value="Said">Said</option><option value="Isaak">Isaak</option></select></div>
 </div>
 <div style="font-size:10px;color:#888;margin-top:6px">Shared with the RM tracker.</div>
 </div>
@@ -1502,7 +1502,7 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
 <div id="lpsc-tabs" style="display:flex;gap:8px;flex-wrap:wrap">
 <button class="lpsc-btn active" onclick="lpscSelectLP('Isaak',this)">Isaak</button>
 <button class="lpsc-btn" onclick="lpscSelectLP('Gavin',this)">Gavin</button>
-<button class="lpsc-btn" onclick="lpscSelectLP('Jordan',this)">Jordan</button>
+
 <button class="lpsc-btn" onclick="lpscSelectLP('Karen',this)">Karen</button>
 <button class="lpsc-btn" onclick="lpscSelectLP('Osgood',this)">Osgood</button>
 <button class="lpsc-btn" onclick="lpscSelectLP('Said',this)">Said</button>
@@ -1575,13 +1575,13 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
 <div style="display:grid;grid-template-columns:minmax(220px,2fr) minmax(140px,1fr) minmax(140px,1fr) minmax(145px,.9fr);gap:8px">
 <input id="ownership-search" oninput="renderOwnershipRows()" placeholder="Search agent..." style="width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:12px" type="text"/>
 <select id="ownership-rm-filter" onchange="renderOwnershipRows()" style="width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:12px"><option value="">All RM owners</option><option value="Amanda">Amanda</option><option value="Nyny">Nyny</option><option value="__UNASSIGNED__">RM unassigned</option></select>
-<select id="ownership-lp-filter" onchange="renderOwnershipRows()" style="width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:12px"><option value="">All LP owners</option><option value="Gavin">Gavin</option><option value="Karen">Karen</option><option value="Osgood">Osgood</option><option value="Jordan">Jordan</option><option value="Said">Said</option><option value="Isaak">Isaak</option><option value="Unassigned">LP unassigned</option></select>
+<select id="ownership-lp-filter" onchange="renderOwnershipRows()" style="width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:12px"><option value="">All LP owners</option><option value="Gavin">Gavin</option><option value="Karen">Karen</option><option value="Osgood">Osgood</option><option value="Said">Said</option><option value="Isaak">Isaak</option><option value="Unassigned">LP unassigned</option></select>
 <select id="ownership-sort" onchange="renderOwnershipRows()" style="width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:12px"><option value="unassigned">Sort: unassigned first</option><option value="name">Sort: name A–Z</option><option value="rm">Sort: RM owner</option><option value="lp">Sort: LP owner</option></select>
 </div>
 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--border-light)">
 <div id="ownership-selected-count" style="font-size:11.5px;font-weight:800;color:#071B37;min-width:72px">0 selected</div><span style="font-size:11px;color:var(--text-3)">Select checkboxes to remove multiple agents</span>
 <select id="ownership-bulk-rm" style="padding:7px 9px;border:1px solid var(--border);border-radius:7px;font:inherit;font-size:11.5px"><option value="__NO_CHANGE__">RM: no change</option><option value="Amanda">RM: Amanda</option><option value="Nyny">RM: Nyny</option><option value="__UNASSIGNED__">RM: Unassigned</option></select>
-<select id="ownership-bulk-lp" style="padding:7px 9px;border:1px solid var(--border);border-radius:7px;font:inherit;font-size:11.5px"><option value="__NO_CHANGE__">LP: no change</option><option value="Gavin">LP: Gavin</option><option value="Karen">LP: Karen</option><option value="Osgood">LP: Osgood</option><option value="Jordan">LP: Jordan</option><option value="Said">LP: Said</option><option value="Isaak">LP: Isaak</option><option value="Unassigned">LP: Unassigned</option></select>
+<select id="ownership-bulk-lp" style="padding:7px 9px;border:1px solid var(--border);border-radius:7px;font:inherit;font-size:11.5px"><option value="__NO_CHANGE__">LP: no change</option><option value="Gavin">LP: Gavin</option><option value="Karen">LP: Karen</option><option value="Osgood">LP: Osgood</option><option value="Said">LP: Said</option><option value="Isaak">LP: Isaak</option><option value="Unassigned">LP: Unassigned</option></select>
 <button class="btn btn-primary btn-sm" disabled="" id="ownership-bulk-apply" onclick="bulkApplyOwnership()" type="button">Apply to selected</button>
 <button class="btn btn-sm" disabled="" id="ownership-bulk-delete" onclick="deleteSelectedOwnership()" type="button" style="border:2px solid #bb3b3b;color:#a32020;background:#fff1f1;font-weight:800">Remove selected agents</button>
 <button class="btn btn-sm" onclick="clearOwnershipSelection()" type="button">Clear selection</button>
@@ -1601,9 +1601,9 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
 </div>
 <div class="view" id="view-agent-health">
 <div class="ct-page-wrap">
-<div class="ct-page-head"><div><div class="ct-eyebrow">RELATIONSHIP VISIBILITY</div><h1>Agent Health / Roster</h1><div class="ct-page-sub">Use this page to see who is still an Active Partner and who needs relationship outreach. Active Agent = current Power BI population with a valid Level. Health colors still show lead/close recency.</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="ct-link-btn" id="ctExportActiveOwnershipBtn" onclick="ctExportActiveAgentOwnership()" type="button">Export All LP Assignments</button><select id="ctExportLpChoice" aria-label="Choose LP for assignment export" style="min-height:36px;border:1px solid #cbd5e1;border-radius:8px;padding:6px 9px;background:#fff;color:#172235"><option value="Gavin">Gavin</option><option value="Karen">Karen</option><option value="Osgood">Osgood</option><option value="Jordan">Jordan</option><option value="Said">Said</option><option value="Isaak">Isaak</option><option value="Unassigned">Unassigned</option></select><button class="ct-link-btn" id="ctExportOneLpBtn" type="button" onclick="return ctV42ExportSelected()">Export Selected LP</button><span id="ctExportLpStatus" role="status" style="font-size:11px;color:#64748b"></span></div></div>
+<div class="ct-page-head"><div><div class="ct-eyebrow">RELATIONSHIP VISIBILITY</div><h1>Agent Health / Roster</h1><div class="ct-page-sub">Use this page to see who is still an Active Partner and who needs relationship outreach. Active Agent = current Power BI population with a valid Level. Health colors still show lead/close recency.</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="ct-link-btn" id="ctExportActiveOwnershipBtn" onclick="ctExportActiveAgentOwnership()" type="button">Export All LP Assignments</button><select id="ctExportLpChoice" aria-label="Choose LP for assignment export" style="min-height:36px;border:1px solid #cbd5e1;border-radius:8px;padding:6px 9px;background:#fff;color:#172235"><option value="Gavin">Gavin</option><option value="Karen">Karen</option><option value="Osgood">Osgood</option><option value="Said">Said</option><option value="Isaak">Isaak</option><option value="Unassigned">Unassigned</option></select><button class="ct-link-btn" id="ctExportOneLpBtn" type="button" onclick="return ctV42ExportSelected()">Export Selected LP</button><span id="ctExportLpStatus" role="status" style="font-size:11px;color:#64748b"></span></div></div>
 <div id="lpv3-health-summary"></div>
-<div class="ct-health-clarity-note"><b>How to use this:</b> Green = relationship is producing recent leads. Yellow = check in before momentum fades. Red = call today. Prequal and pipeline numbers are buyer counts for context, not the number of agents.</div><section class="ct-card"><div class="ct-health-toolbar"><input id="lpv3-health-q" oninput="lpv3RenderAgentHealth()" placeholder="Search agent…"/><select id="lpv3-health-filter" onchange="lpv3RenderAgentHealth()"><option value="all">All managed agents</option><option value="action">Needs follow-up</option><option value="missing-lp">Missing LP</option><option value="missing-rm">Missing RM</option><option value="missing-either">Missing either owner</option><option value="missing-both">Missing both owners</option><option value="red">Red · Call today</option><option value="yellow">Yellow · Check in</option><option value="green">Green · Recent lead</option></select><select id="lpv3-health-lp" onchange="lpv3RenderAgentHealth()"><option value="">All LPs</option><option>Gavin</option><option>Karen</option><option>Osgood</option><option>Jordan</option><option>Said</option><option>Isaak</option><option>Unassigned</option></select></div><p style="font-size:12px;color:#5f7380;margin:6px 0 8px">Edit names and assignments directly below. Removing an agent from managed work preserves production history.</p><div id="lpv3-health-table"><div class="ct-loading">Loading agent health…</div></div></section>
+<div class="ct-health-clarity-note"><b>How to use this:</b> Green = relationship is producing recent leads. Yellow = check in before momentum fades. Red = call today. Prequal and pipeline numbers are buyer counts for context, not the number of agents.</div><section class="ct-card"><div class="ct-health-toolbar"><input id="lpv3-health-q" oninput="lpv3RenderAgentHealth()" placeholder="Search agent…"/><select id="lpv3-health-filter" onchange="lpv3RenderAgentHealth()"><option value="all">All managed agents</option><option value="action">Needs follow-up</option><option value="missing-lp">Missing LP</option><option value="missing-rm">Missing RM</option><option value="missing-either">Missing either owner</option><option value="missing-both">Missing both owners</option><option value="red">Red · Call today</option><option value="yellow">Yellow · Check in</option><option value="green">Green · Recent lead</option></select><select id="lpv3-health-lp" onchange="lpv3RenderAgentHealth()"><option value="">All LPs</option><option>Gavin</option><option>Karen</option><option>Osgood</option><option>Said</option><option>Isaak</option><option>Unassigned</option></select></div><p style="font-size:12px;color:#5f7380;margin:6px 0 8px">Edit names and assignments directly below. Removing an agent from managed work preserves production history.</p><div id="lpv3-health-table"><div class="ct-loading">Loading agent health…</div></div></section>
 </div>
 </div>
 <div class="view" id="view-leads">
@@ -1645,7 +1645,7 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
 <span class="lp-tag lp-tag-Gavin ref-filter-btn" onclick="toggleRefFilter('lp','Gavin',this)" style="cursor:pointer">Gavin</span>
 <span class="lp-tag lp-tag-Karen ref-filter-btn" onclick="toggleRefFilter('lp','Karen',this)" style="cursor:pointer">Karen</span>
 <span class="lp-tag lp-tag-Osgood ref-filter-btn" onclick="toggleRefFilter('lp','Osgood',this)" style="cursor:pointer">Osgood</span>
-<span class="lp-tag lp-tag-Jordan ref-filter-btn" onclick="toggleRefFilter('lp','Jordan',this)" style="cursor:pointer">Jordan</span>
+
 <span class="lp-tag lp-tag-Said ref-filter-btn" onclick="toggleRefFilter('lp','Said',this)" style="cursor:pointer">Said</span>
 <span class="lp-tag lp-tag-Isaak ref-filter-btn" onclick="toggleRefFilter('lp','Isaak',this)" style="cursor:pointer">Isaak</span>
 </div>
@@ -1703,7 +1703,7 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
 <div id="d-tier-movement-section" style="margin-bottom:1rem"></div>
 <div class="section-head">Full roster
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
-<select id="d-lp" onchange="renderDaniel()"><option value="">All LPs</option><option>Gavin</option><option>Karen</option><option>Osgood</option><option>Jordan</option><option>Said</option><option>Isaak</option><option value="Unassigned">Unassigned</option></select>
+<select id="d-lp" onchange="renderDaniel()"><option value="">All LPs</option><option>Gavin</option><option>Karen</option><option>Osgood</option><option>Said</option><option>Isaak</option><option value="Unassigned">Unassigned</option></select>
 <select id="d-rm" onchange="renderDaniel()"><option value="">All RM Owners</option><option>Amanda</option><option>Nyny</option><option value="Unassigned">Unassigned</option></select>
 <select id="d-lvl" onchange="renderDaniel()"><option value="">All tiers</option><option>Channel</option><option>A</option><option>B</option><option>C</option></select>
 <select id="d-status" onchange="renderDaniel()"><option value="">All</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
@@ -1747,7 +1747,7 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
 <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap">
 <input id="reassign-q" oninput="renderReassign()" placeholder="Search agent..." style="flex:1;min-width:140px" type="text"/>
 <select id="reassign-filter-rm" onchange="renderReassign()"><option value="">All RM Owners</option><option>Amanda</option><option>Nyny</option><option value="Unassigned">Unassigned</option></select>
-<select id="reassign-filter-lp" onchange="renderReassign()"><option value="">All LPs</option><option>Gavin</option><option>Karen</option><option>Osgood</option><option>Jordan</option><option>Said</option><option>Isaak</option><option value="Unassigned">Unassigned</option></select>
+<select id="reassign-filter-lp" onchange="renderReassign()"><option value="">All LPs</option><option>Gavin</option><option>Karen</option><option>Osgood</option><option>Said</option><option>Isaak</option><option value="Unassigned">Unassigned</option></select>
 </div>
 <div class="tbl-wrap" style="max-height:none;overflow:visible"><div id="reassign-count-label" style="padding:0 0 8px;font-size:11px;color:var(--text-3)"></div><table><thead><tr><th>Agent</th><th>Lvl</th><th>RM Owner</th><th>Status</th><th>Priority</th><th>Current LP</th><th>Reassign LP</th><th></th></tr></thead><tbody id="admin-tbody"></tbody></table></div>
 </div>
@@ -1766,7 +1766,7 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
 <div class="form-row">
 <div class="form-group"><label>Name</label><input id="add-name" placeholder="Full name" style="width:180px" type="text"/></div>
 <div class="form-group"><label>Level</label><select id="add-level"><option>A</option><option>B</option><option selected="">C</option></select></div>
-<div class="form-group"><label>LP</label><select id="add-lp"><option value="Unassigned">Unassigned</option><option>Gavin</option><option>Karen</option><option>Osgood</option><option>Jordan</option><option>Said</option><option>Isaak</option></select></div>
+<div class="form-group"><label>LP</label><select id="add-lp"><option value="Unassigned">Unassigned</option><option>Gavin</option><option>Karen</option><option>Osgood</option><option>Said</option><option>Isaak</option></select></div>
 <div class="form-group"><label>Priority</label><select id="add-priority"><option value="false">No</option><option value="true">Yes</option></select></div>
 <div class="form-group"><label> </label><button class="btn btn-primary" onclick="addAgent()">Add</button></div>
 </div>
@@ -1833,7 +1833,7 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
 <summary style="cursor:pointer;padding:13px 16px;font-size:13px;font-weight:800;color:var(--text-1);background:#F8F9FB">All agents · filter by LP, tier or status</summary>
 <div style="padding:14px 16px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
 <select id="ft-owner-filter" aria-label="Assignment gaps" onchange="renderFaceTime()" style="padding:7px;border:1px solid var(--border);border-radius:7px"><option value="all">All assignments</option><option value="lp">Missing LP</option><option value="rm">Missing RM</option></select><select id="ft-lp-filter" onchange="renderFaceTime()" style="border:1px solid var(--border);border-radius:7px;padding:7px 10px;font-size:12px;font-family:inherit;color:var(--text-1);background:var(--surface)">
-<option value="all">All LPs</option><option value="Gavin">Gavin</option><option value="Karen">Karen</option><option value="Osgood">Osgood</option><option value="Jordan">Jordan</option><option value="Said">Said</option><option value="Isaak">Isaak</option>
+<option value="all">All LPs</option><option value="Gavin">Gavin</option><option value="Karen">Karen</option><option value="Osgood">Osgood</option><option value="Said">Said</option><option value="Isaak">Isaak</option>
 </select>
 <select id="ft-tier-filter" onchange="renderFaceTime()" style="border:1px solid var(--border);border-radius:7px;padding:7px 10px;font-size:12px;font-family:inherit;color:var(--text-1);background:var(--surface)">
 <option value="all">All tiers</option><option value="Channel">Channel only</option><option value="A">A-tier only</option><option value="B">B-tier only</option><option value="C">C-tier only</option>
@@ -1939,7 +1939,7 @@ body{background:var(--ct-bg)!important;color:var(--ct-ink)!important;font-family
 </div>
 <script>
 var STORAGE_KEY="ct_agents_v3";
-var LPS=["Gavin","Jordan","Karen","Osgood","Said","Isaak"];
+var LPS=["Gavin","Karen","Osgood","Said","Isaak"];
 var RMS=["Amanda","Nyny"];
 var agentRmOwners={};
 function assignmentKey(name){return (name||"").trim().toLowerCase().replace(/\s+/g," ");}
@@ -2094,7 +2094,7 @@ function isMeaningfulOutcome(outcome,list,actType){
 }
 var SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVjbHVjYmRranF5cWR2aWZ5cHR4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA0OTUyMTMsImV4cCI6MjA5NjA3MTIxM30.VnqWcFT1WLQwCJxSdEIzIgOvETaOQly2IQxht-9uI7E";
 var STORAGE_KEY="ct_agents_v3";
-var LPS=["Gavin","Jordan","Karen","Osgood","Said","Isaak"];
+var LPS=["Gavin","Karen","Osgood","Said","Isaak"];
 var LP_COLORS={Gavin:"#3D4E68",Karen:"#3D4E68",Osgood:"#3D4E68",Jordan:"#3D4E68",Said:"#3D4E68",Isaak:"#3D4E68"};
 var WEEKLY_TARGET=15;
 var TODAY=new Date();TODAY.setHours(0,0,0,0);
@@ -3067,7 +3067,7 @@ function renderOwnershipRows(){
   ownershipVisibleKeys=rows.map(function(a){return assignmentKey(a[0]);});
   if(!rows.length){host.innerHTML='<div style="padding:30px;text-align:center;color:var(--text-3)">No relationships match those filters.</div>';renderOwnershipBulkStatus();return;}
   var rmOptions='<option value="">Unassigned</option><option value="Amanda">Amanda</option><option value="Nyny">Nyny</option>';
-  var lpOptions='<option value="Unassigned">Unassigned</option><option value="Gavin">Gavin</option><option value="Karen">Karen</option><option value="Osgood">Osgood</option><option value="Jordan">Jordan</option><option value="Said">Said</option><option value="Isaak">Isaak</option>';
+  var lpOptions='<option value="Unassigned">Unassigned</option><option value="Gavin">Gavin</option><option value="Karen">Karen</option><option value="Osgood">Osgood</option><option value="Said">Said</option><option value="Isaak">Isaak</option>';
   var html='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:760px"><thead><tr style="background:var(--surface-2);text-align:left"><th style="padding:10px 8px;width:32px;text-align:center"><input id="ownership-select-all" type="checkbox" onchange="toggleOwnershipSelectAll(this)" title="Select all visible"></th><th style="padding:10px 8px;font-size:10px;text-transform:uppercase;color:var(--text-3)">Agent</th><th style="padding:10px 8px;font-size:10px;text-transform:uppercase;color:var(--text-3)">Tier</th><th style="padding:10px 8px;font-size:10px;text-transform:uppercase;color:var(--text-3)">RM Owner</th><th style="padding:10px 8px;font-size:10px;text-transform:uppercase;color:var(--text-3)">LP Owner</th><th style="padding:10px 12px"></th></tr></thead><tbody>';
   rows.forEach(function(a){
     var name=a[0],rm=getRmOwner(name)||"",lp=a[2]||"Unassigned",key=assignmentKey(name),checked=ownershipSelected.has(key)?' checked':'';
@@ -4452,7 +4452,7 @@ function runConversionRangeSearch(){
       for(var k in lpMap){if(lp_user.toLowerCase().indexOf(k.toLowerCase())>=0)return lpMap[k];}
       return null;
     }
-    var LPS_ORDER=["Gavin","Karen","Osgood","Jordan","Said","Isaak"];
+    var LPS_ORDER=["Gavin","Karen","Osgood","Said","Isaak"];
     var stats={};
     LPS_ORDER.forEach(function(lp){stats[lp]={total:0,started:0};});
     var teamTotal=0,teamStarted=0,unmatched=0;
@@ -4614,7 +4614,7 @@ function renderLeadPipelinePanels(raw){
     s+='</div>';
 
     // Per-LP rows
-    ["Gavin","Karen","Osgood","Jordan","Said","Isaak"].forEach(function(lp){
+    ["Gavin","Karen","Osgood","Said","Isaak"].forEach(function(lp){
       var r=lps[lp];
       var ltf=r.mtd>0?Math.round(r.file_starts_mtd/r.mtd*100):0;
       var col=r.daily>0?"var(--green)":r.wtd>0?"var(--amber-text)":"var(--text-3)";
@@ -4664,7 +4664,7 @@ function renderLeadPipelinePanels(raw){
     f+='<div style="color:#fff;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em">Lead pipeline — retention & conversion</div>';
     f+='</div>';
 
-    ["Gavin","Karen","Osgood","Jordan","Said","Isaak"].forEach(function(lp){
+    ["Gavin","Karen","Osgood","Said","Isaak"].forEach(function(lp){
       var r=lps[lp];
       var ltfMtd=r.mtd>0?Math.round(r.file_starts_mtd/r.mtd*100):0;
       var ltfYtd=r.ytd>0?Math.round(r.file_starts_ytd/r.ytd*100):0;
@@ -5392,7 +5392,7 @@ function renderReassign(){
     if(countEl)countEl.textContent=(flp?list.length+" relationship"+(list.length!==1?"s":"")+" assigned to "+flp:list.length+" relationship"+(list.length!==1?"s":"")+" shown")+(frm?" · RM: "+frm:"");
     if(!list.length){tbody.innerHTML='<tr><td colspan="8" style="padding:18px;text-align:center;color:var(--text-3)">No agents match these filters.</td></tr>';return;}
     tbody.innerHTML=list.map(function(r){
-      var opts=["Unassigned","Gavin","Karen","Osgood","Jordan","Said","Isaak"].map(function(lp){return '<option'+(r.lp===lp?' selected':'')+'>'+lp+'</option>';}).join('');
+      var opts=["Unassigned","Gavin","Karen","Osgood","Said","Isaak"].map(function(lp){return '<option'+(r.lp===lp?' selected':'')+'>'+lp+'</option>';}).join('');
       return '<tr><td style="font-weight:650">'+displayName(r.name)+'</td><td><span class="badge badge-'+String(r.tier).toLowerCase()+'">'+r.tier+'</span></td><td>'+rmOwnerBadge(r.name,r.rm)+'</td><td>'+(r.status==="nurture"?'<span style="background:#FFF2D6;color:#8A5A00;padding:3px 8px;border-radius:10px;font-size:10px;font-weight:700" title="'+(r.nurture_reason||'RM-directed light-touch relationship')+(r.next_rm_followup?' · Next RM check-in '+r.next_rm_followup:'')+'">RM NURTURE</span>':r.status==="active"?'<span style="color:#43A047">Active</span>':'<span class="badge badge-inactive">INACTIVE</span>')+'</td><td><button class="btn btn-sm '+(r.priority?'btn-success':'')+'" data-priority-name="'+r.name.replace(/"/g,'&quot;')+'" onclick="toggleLivePriority(this)">'+(r.priority?'Priority':'Set Priority')+'</button></td><td><span class="lp-tag lp-tag-'+r.lp+'">'+r.lp+'</span></td><td><select data-reassign-name="'+r.name.replace(/"/g,'&quot;')+'" onchange="reassignLiveAgent(this)">'+opts+'</select></td><td><button class="btn btn-sm btn-danger" data-name="'+r.name.replace(/"/g,'&quot;')+'" onclick="removeAgent(this)">Remove</button></td></tr>';
     }).join('');
   }).catch(function(e){tbody.innerHTML='<tr><td colspan="8" style="padding:18px;color:var(--red)">Could not load live assignments: '+e.message+'</td></tr>';});
@@ -6517,7 +6517,7 @@ async function refreshLpSharedData(source){
       var snapshotView=document.getElementById("view-snapshot");
       if(snapshotView&&snapshotView.classList.contains("active")&&typeof window.lpLoadSnapshotFresh==="function"){
         await window.lpLoadSnapshotFresh({quiet:true}).catch(function(e){ctPowerBiWarning('Some sections could not refresh: '+(e&&e.message||'Request failed'));console.warn('LP shared section refresh failed',e);});
-      }else if(document.getElementById("view-lp")?.classList.contains("active")&&["Gavin","Karen","Osgood","Jordan","Said","Isaak"].indexOf(currentUser)>=0&&Object.keys(pendingNote).length===0&&!userTyping&&!editingLpContact){
+      }else if(document.getElementById("view-lp")?.classList.contains("active")&&["Gavin","Karen","Osgood","Said","Isaak"].indexOf(currentUser)>=0&&Object.keys(pendingNote).length===0&&!userTyping&&!editingLpContact){
         renderLP(currentUser);
       }
       // Re-query the Partner Growth page after every new import (and on polling).
@@ -6581,7 +6581,7 @@ setTimeout(function(){try{loadAgentAssignments();}catch(e){console.warn("LP owne
 })();
 
 // ── TEAM-WIDE ROLLUP (Scorecards tab) ────────────────────────────────────
-const LPSC_TEAM_LPS=["Gavin","Karen","Osgood","Said","Jordan","Isaak"];
+const LPSC_TEAM_LPS=["Gavin","Karen","Osgood","Said","Isaak"];
 var lpscTeamCurrentPeriod="daily",lpscTeamCache=null;
 
 function lpscTeamPeriod(period,btn){
@@ -6652,7 +6652,7 @@ function lpscRenderTeamTotals(){
   });
 
   body.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">'+cardsHtml+'</div>'
-    +'<div style="font-size:10px;color:#aaa;margin-top:10px;text-align:center">'+(period==="daily"?"Today's combined activity":period==="mtd"?"Month-to-date combined activity":"Year-to-date combined activity")+' across Gavin, Karen, Osgood, Said, Jordan, and Isaak</div>';
+    +'<div style="font-size:10px;color:#aaa;margin-top:10px;text-align:center">'+(period==="daily"?"Today's combined activity":period==="mtd"?"Month-to-date combined activity":"Year-to-date combined activity")+' across Gavin, Karen, Osgood, Said, and Isaak</div>';
 }
 
 
@@ -6676,7 +6676,7 @@ const LPSC_METRICS_MAP={
     {key:"ccrs_received",label:"CCRs received",goal:1}
   ]
 };
-["Gavin","Osgood","Karen","Said","Jordan"].forEach(function(n){LPSC_METRICS_MAP[n]=LPSC_METRICS_MAP._lp2;});
+["Gavin","Osgood","Karen","Said"].forEach(function(n){LPSC_METRICS_MAP[n]=LPSC_METRICS_MAP._lp2;});
 function lpscTeamGoals(){
   var goals={};
   LPSC_TEAM_LPS.forEach(function(lp){
@@ -7566,7 +7566,7 @@ async function loadSystemHealth(){
 async function renderLpAssignList(){
   var el=document.getElementById("lp-assign-list");
   if(!el){console.warn("lp-assign-list not found");return;}
-  var LPS=["Gavin","Jordan","Karen","Osgood","Said","Isaak","Unassigned"];
+  var LPS=["Gavin","Karen","Osgood","Said","Isaak","Unassigned"];
   var LP_COLORS={"Gavin":"#3D4E68","Karen":"#3D4E68","Osgood":"#3D4E68","Jordan":"#3D4E68","Said":"#3D4E68","Isaak":"#3D4E68"};
   var searchEl=document.getElementById("lp-assign-search");
   var showAllEl=document.getElementById("lp-assign-show-all");
@@ -8030,7 +8030,7 @@ function renderFtActionWorklist(){
 
 function renderFtPriority(){
   var el=document.getElementById("ft-priority");if(!el)return;
-  var lps=["Gavin","Karen","Osgood","Jordan","Said"],html="",focusTotal=0;
+  var lps=["Gavin","Karen","Osgood","Said"],html="",focusTotal=0;
   lps.forEach(function(lp){
     var list=ftPriorityForLp(lp,3);focusTotal+=list.length;
     html+='<details '+(lp===(document.getElementById('ft-lp-filter')||{}).value?'open':'')+' style="border-top:1px solid #ECE8F5;padding:10px 0 8px">'
@@ -8124,7 +8124,7 @@ window.ctOpenRmResponses=async function(lp){
   lp=lp||currentUser;
   if(!lp)return;
   try{
-    if(currentUser!==lp&&["Gavin","Karen","Osgood","Jordan","Said","Isaak"].indexOf(lp)>=0){
+    if(currentUser!==lp&&["Gavin","Karen","Osgood","Said","Isaak"].indexOf(lp)>=0){
       var btn=Array.from(document.querySelectorAll(".who-btn")).find(function(b){return String(b.textContent||"").trim()===lp});
       selectUser(btn||null,lp);
     }
@@ -8524,7 +8524,7 @@ function renderFaceTime(){
       var rowStyle=a.coMkt?' style="background:#FAF7F2;border-left:3px solid #B45309;padding-left:8px;margin-left:-11px"':'';
       html2+='<div class="ft-row" data-agent="'+escHtml(a.name)+'"'+rowStyle+'>'
         +'<div class="ft-name"><button type="button" class="ft-inline-name" data-agent="'+escHtml(a.name)+'" data-lp="'+escHtml(a.lp)+'" style="background:none;border:0;padding:0;font:inherit;color:#155d85;text-decoration:underline;cursor:pointer;text-align:left">'+escHtml(displayName(a.name))+'</button><small class="ft-agent-context">'+escHtml(a.tier==='Channel'?'Channel':a.tier+'-Tier')+' · Every '+r.target+' days'+(a.priorityWhy?' · '+escHtml(a.priorityWhy):'')+'</small></div>'
-        +'<span class="ft-owner-edit" style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><label>LP <select class="ft-owner-lp" aria-label="Assigned LP">'+["Unassigned","Gavin","Karen","Osgood","Jordan","Said","Isaak"].map(v=>'<option'+(v===a.lp?' selected':'')+'>'+v+'</option>').join('')+'</select></label><label>RM <select class="ft-owner-rm" aria-label="Assigned RM">'+["Unassigned","Amanda","Nyny"].map(v=>'<option'+(v===a.rm?' selected':'')+'>'+v+'</option>').join('')+'</select></label><button type="button" class="btn btn-sm ft-owner-save">Save</button><small class="ft-owner-status" role="status"></small></span>'
+        +'<span class="ft-owner-edit" style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><label>LP <select class="ft-owner-lp" aria-label="Assigned LP">'+["Unassigned","Gavin","Karen","Osgood","Said","Isaak"].map(v=>'<option'+(v===a.lp?' selected':'')+'>'+v+'</option>').join('')+'</select></label><label>RM <select class="ft-owner-rm" aria-label="Assigned RM">'+["Unassigned","Amanda","Nyny"].map(v=>'<option'+(v===a.rm?' selected':'')+'>'+v+'</option>').join('')+'</select></label><button type="button" class="btn btn-sm ft-owner-save">Save</button><small class="ft-owner-status" role="status"></small></span>'
         +'<span class="ft-days '+a.status+'">'+(a.days===null?"No visit":a.days===0?"Today":a.days+"d ago")+'</span>'
         +'<span class="ft-meta">'+(a.lastDate?"Last visit: "+fmtDate(a.lastDate)+(a.source?" · "+escHtml(displayName(a.source)):""):"No visits logged")+'</span>'
         +'<span class="ft-meta ft-due-label" style="color:'+(a.scheduled?"#365342":(r.overdue?"#DC2626":"#0A6B4C"))+'">'+(a.scheduled?('Booked '+fmtDate(a.scheduled.event_date)+(a.scheduled.event_time?' · '+String(a.scheduled.event_time).slice(0,5):'')):r.nextLabel)+'</span>'
@@ -8537,7 +8537,7 @@ function renderFaceTime(){
             +'<div><label style="font-size:10px;color:var(--text-3);font-weight:600;display:block;margin-bottom:3px;text-transform:uppercase">Date</label>'
             +'<input type="date" id="'+fid+'-date" value="'+today2()+'" style="width:100%;border:1px solid var(--border);border-radius:6px;padding:6px 9px;font-size:12px;font-family:inherit"></div>'
             +'<div><label style="font-size:10px;color:var(--text-3);font-weight:600;display:block;margin-bottom:3px;text-transform:uppercase">Logged by</label>'
-            +'<select id="'+fid+'-by" style="width:100%;border:1px solid var(--border);border-radius:6px;padding:6px 9px;font-size:12px;font-family:inherit"><option>Nyny</option><option>Amanda</option><option>Gavin</option><option>Jordan</option><option>Karen</option><option>Osgood</option><option>Said</option><option>Isaak</option></select></div>'
+            +'<select id="'+fid+'-by" style="width:100%;border:1px solid var(--border);border-radius:6px;padding:6px 9px;font-size:12px;font-family:inherit"><option>Nyny</option><option>Amanda</option><option>Gavin</option><option>Karen</option><option>Osgood</option><option>Said</option><option>Isaak</option></select></div>'
           +'</div>'
           +'<textarea id="'+fid+'-notes" placeholder="What did you talk about? Any referral opportunities discussed, next steps, what they need from us..." style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 9px;font-size:12px;font-family:inherit;resize:vertical;min-height:72px;margin-bottom:8px;box-sizing:border-box"></textarea>'
           +'<div style="display:flex;gap:7px">'
@@ -9483,7 +9483,7 @@ function ctRenderLpConversionBoxes(data){
   var host=document.getElementById("lp-conversion-boxes-v2");
   if(!host||!data) return;
   var lpMap={"Gavin":["Dill","Gavin"],"Karen":["De La Riva","Karen"],"Osgood":["McMahon","Osgood"],"Jordan":["Johnston","Jordan"],"Said":["Saleh","Said"],"Isaak":["Caldwell","Isaak"]};
-  var order=["Gavin","Karen","Osgood","Jordan","Said","Isaak","Other / Core Team"];
+  var order=["Gavin","Karen","Osgood","Said","Isaak","Other / Core Team"];
   var now=new Date(),todayStr=localDateStr(now),stats={};
   order.forEach(function(lp){stats[lp]={today:0,sent:0,started:0};});
   function bucket(r){
@@ -9863,7 +9863,7 @@ var dismissedBellAlerts={};
 function ctLoadNotifications(){
   var badge=document.getElementById("ct-notif-badge"),list=document.getElementById("ct-notif-list");
   if(!badge||!list)return;
-  var isLp=["Gavin","Karen","Osgood","Jordan","Said","Isaak"].indexOf(currentUser)>=0;
+  var isLp=["Gavin","Karen","Osgood","Said","Isaak"].indexOf(currentUser)>=0;
   var notificationUser=currentUser||"team";
   var dismissKey="ct-bell-dismissed:"+notificationUser;
   var lpFilter=isLp?"&lp=eq."+encodeURIComponent(currentUser):"";
@@ -11533,7 +11533,7 @@ setTimeout(function(){
 #v33SharedFaceTimeModal label{font-size:10px;font-weight:800;text-transform:uppercase;color:#69766E;display:block;margin:10px 0 4px}
 #v33SharedFaceTimeModal input,#v33SharedFaceTimeModal select,#v33SharedFaceTimeModal textarea{width:100%;box-sizing:border-box;border:1px solid #CBD6CD;border-radius:8px;padding:8px 9px;font:12px Arial,Helvetica,sans-serif}
 </style>
-<div id="v33SharedFaceTimeModal"><div class="v33-card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div><div style="font-size:17px;font-weight:850;color:#26352D">Book Face Time</div><div id="v33FtAgentLabel" style="font-size:12px;color:#68756D;margin-top:2px"></div></div><button onclick="v33CloseSharedFaceTime()" style="border:0;background:#F1F4F1;width:32px;height:32px;border-radius:8px;cursor:pointer">×</button></div><input id="v33FtId" type="hidden"/><input id="v33FtAgent" type="hidden"/><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>Date</label><input id="v33FtDate" type="date"/></div><div><label>Time</label><input id="v33FtTime" type="time"/></div></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>LP attending</label><select id="v33FtLp"><option>Gavin</option><option>Karen</option><option>Osgood</option><option>Jordan</option><option>Said</option><option>Isaak</option><option value="">TBD</option></select></div><div><label>RM partner</label><select id="v33FtRm"><option>Amanda</option><option>Nyny</option><option>Amanda + Nyny</option></select></div></div><label>Purpose / notes</label><textarea id="v33FtNotes" placeholder="Why are we meeting? Anything Amanda/RM should know?" rows="3"></textarea><div style="background:#F2F6F2;border:1px solid #D7E2D9;border-radius:8px;padding:8px 9px;margin-top:9px;font-size:11px;color:#536258">One shared booking. It appears in the LP Face Time view and Amanda’s RM Face Time view.</div><div style="display:flex;justify-content:flex-end;gap:7px;flex-wrap:wrap;margin-top:13px"><button id="v33FtCancelBooking" onclick="v33CancelSharedFaceTime()" style="display:none;border:1px solid #E1CBC4;background:#FFF8F6;color:#8A4A3E;border-radius:8px;padding:7px 10px;font-weight:700;cursor:pointer">Cancel booking</button><button onclick="v33CloseSharedFaceTime()" style="border:1px solid #D4DDD6;background:#fff;color:#59655E;border-radius:8px;padding:7px 10px;font-weight:700;cursor:pointer">Close</button><button onclick="v33SaveSharedFaceTime()" style="border:0;background:#557565;color:#fff;border-radius:8px;padding:7px 11px;font-weight:750;cursor:pointer">Save booking</button></div></div></div>
+<div id="v33SharedFaceTimeModal"><div class="v33-card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div><div style="font-size:17px;font-weight:850;color:#26352D">Book Face Time</div><div id="v33FtAgentLabel" style="font-size:12px;color:#68756D;margin-top:2px"></div></div><button onclick="v33CloseSharedFaceTime()" style="border:0;background:#F1F4F1;width:32px;height:32px;border-radius:8px;cursor:pointer">×</button></div><input id="v33FtId" type="hidden"/><input id="v33FtAgent" type="hidden"/><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>Date</label><input id="v33FtDate" type="date"/></div><div><label>Time</label><input id="v33FtTime" type="time"/></div></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>LP attending</label><select id="v33FtLp"><option>Gavin</option><option>Karen</option><option>Osgood</option><option>Said</option><option>Isaak</option><option value="">TBD</option></select></div><div><label>RM partner</label><select id="v33FtRm"><option>Amanda</option><option>Nyny</option><option>Amanda + Nyny</option></select></div></div><label>Purpose / notes</label><textarea id="v33FtNotes" placeholder="Why are we meeting? Anything Amanda/RM should know?" rows="3"></textarea><div style="background:#F2F6F2;border:1px solid #D7E2D9;border-radius:8px;padding:8px 9px;margin-top:9px;font-size:11px;color:#536258">One shared booking. It appears in the LP Face Time view and Amanda’s RM Face Time view.</div><div style="display:flex;justify-content:flex-end;gap:7px;flex-wrap:wrap;margin-top:13px"><button id="v33FtCancelBooking" onclick="v33CancelSharedFaceTime()" style="display:none;border:1px solid #E1CBC4;background:#FFF8F6;color:#8A4A3E;border-radius:8px;padding:7px 10px;font-weight:700;cursor:pointer">Cancel booking</button><button onclick="v33CloseSharedFaceTime()" style="border:1px solid #D4DDD6;background:#fff;color:#59655E;border-radius:8px;padding:7px 10px;font-weight:700;cursor:pointer">Close</button><button onclick="v33SaveSharedFaceTime()" style="border:0;background:#557565;color:#fff;border-radius:8px;padding:7px 11px;font-weight:750;cursor:pointer">Save booking</button></div></div></div>
 <script>
 async function v33OpenSharedFaceTime(name,lp,id){var m=document.getElementById('v33SharedFaceTimeModal');if(!m)return;document.getElementById('v33FtId').value=id||'';document.getElementById('v33FtAgent').value=name||'';document.getElementById('v33FtAgentLabel').textContent=displayName(name||'')+' · shared with RM Tracker';document.getElementById('v33FtDate').value=today2();document.getElementById('v33FtTime').value='';document.getElementById('v33FtLp').value=lp||'';document.getElementById('v33FtRm').value='Amanda';document.getElementById('v33FtNotes').value='';document.getElementById('v33FtCancelBooking').style.display=id?'inline-block':'none';if(id){try{var rows=await sbFetch('GET','face_time_events?id=eq.'+encodeURIComponent(id)+'&select=*&limit=1');if(rows&&rows[0]){var e=rows[0];document.getElementById('v33FtDate').value=e.event_date||today2();document.getElementById('v33FtTime').value=String(e.event_time||'').slice(0,5);document.getElementById('v33FtLp').value=e.lp||lp||'';document.getElementById('v33FtRm').value=e.rm||'Amanda';document.getElementById('v33FtNotes').value=e.notes||'';}}catch(e){console.warn(e);}}m.style.display='flex';}
 function v33CloseSharedFaceTime(){var m=document.getElementById('v33SharedFaceTimeModal');if(m)m.style.display='none';}
@@ -12051,7 +12051,7 @@ async function v33CancelSharedFaceTime(){var id=document.getElementById('v33FtId
     const h=document.querySelector('#view-leads h2,#view-leads .section-title');
     if(!h||document.getElementById('referral-truth-note'))return;
     const n=document.createElement('div');n.id='referral-truth-note';
-    n.textContent='Top-line lead counts include all Core Team users. LP views now include Gavin, Karen, Osgood, Jordan, Said, and Isaak consistently.';
+    n.textContent='Top-line lead counts include all Core Team users. LP views now include Gavin, Karen, Osgood, Said, and Isaak consistently.';
     h.insertAdjacentElement('afterend',n);
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',add,{once:true});else add();
@@ -12212,8 +12212,8 @@ function openOperatingStandardView(btn){
 </script>
 <script id="ct-v2-rebuild-js">
 (function(){
-  const LPS2=['Gavin','Karen','Osgood','Jordan','Said','Isaak'];
-  const LP2S=['Gavin','Karen','Osgood','Jordan','Said'];
+  const LPS2=['Gavin','Karen','Osgood','Said','Isaak'];
+  const LP2S=['Gavin','Karen','Osgood','Said'];
   const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
   const total=(d,k)=>{let n=0;Object.keys(d||{}).forEach(x=>{if(x===k||x.startsWith(k+'_'))n+=Number(d[x]||0)||0});return n};
   const mondayKey=(dt)=>{const d=new Date(dt||new Date());d.setHours(12,0,0,0);const day=d.getDay();const delta=day===0?-6:1-day;d.setDate(d.getDate()+delta);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -12340,7 +12340,7 @@ function openOperatingStandardView(btn){
 
   window.lpv4OpenMyScorecard=function(lp){
     lp=String(lp||currentUser||'').trim();
-    if(!lp||['Gavin','Karen','Osgood','Jordan','Said','Isaak'].indexOf(lp)<0)return;
+    if(!lp||['Gavin','Karen','Osgood','Said','Isaak'].indexOf(lp)<0)return;
     try{
       document.querySelectorAll('.view').forEach(function(v){v.classList.remove('active')});
       var view=document.getElementById('view-scorecards');if(!view)return;view.classList.add('active');
@@ -12353,7 +12353,7 @@ function openOperatingStandardView(btn){
 
   async function teamRows(){
     const y=new Date().getFullYear()+'-01-01';
-    try{return await sbFetch('GET','lp_scorecards?person=in.(Gavin,Karen,Osgood,Jordan,Said,Isaak)&week_key=gte.'+y+'&select=person,week_key,data&order=week_key.asc&limit=10000')}catch(e){console.warn(e);return []}
+    try{return await sbFetch('GET','lp_scorecards?person=in.(Gavin,Karen,Osgood,Said,Isaak)&week_key=gte.'+y+'&select=person,week_key,data&order=week_key.asc&limit=10000')}catch(e){console.warn(e);return []}
   }
   function bigGate(label,val,target,sub,key){const p=val===null?0:Math.max(0,Math.min(100,Math.round(val/target*100))),cls=statusClass(val,target);return '<div class="ct-gate '+cls+'" data-snap-gate="'+esc(key||label)+'" onclick="lpv3OpenSnapshotDrill(this.dataset.snapGate)"><div class="label">'+esc(label)+'</div><div class="value">'+(val===null?'—':val+'%')+'</div><div class="target">'+esc(sub||('Target '+target+'%'))+'</div><div class="bar"><div class="fill" style="width:'+p+'%"></div></div></div>'}
   async function lpv2RenderSnapshot(){
@@ -12662,8 +12662,8 @@ window.ctDownloadIncomeWorksheet = function(){
 .ct-source-grid{display:grid;grid-template-columns:repeat(4,minmax(145px,1fr));gap:8px}.ct-source-fresh{border:1px solid #DCE6EB;border-radius:10px;padding:10px 11px;background:#fff}.ct-source-fresh b{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#4D6572}.ct-source-fresh span{display:block;font-size:12px;font-weight:800;color:#17324D;margin-top:3px}.ct-source-fresh small{display:block;font-size:9.5px;line-height:1.35;color:#768892;margin-top:4px}.ct-source-fresh.good{border-left:4px solid #2E8B57}.ct-source-fresh.warn{border-left:4px solid #C18B22}.ct-source-fresh.stale{border-left:4px solid #B44A42}.ct-cadence-note{margin-top:9px;padding:9px 11px;border-radius:9px;background:#F5F9FB;border:1px solid #DCE8ED;color:#46616E;font-size:10.5px;line-height:1.5}.ct-goal-grid{margin-top:8px}@media(max-width:800px){.ct-source-grid{grid-template-columns:1fr 1fr}}@media(max-width:520px){.ct-source-grid{grid-template-columns:1fr}}
 </style><script id="ct-final-playbook-data-governance">(function(){
 'use strict';
-const CT_LPS=['Gavin','Karen','Osgood','Jordan','Said','Isaak'];
-const CT_LP2=['Gavin','Karen','Osgood','Jordan','Said'];
+const CT_LPS=['Gavin','Karen','Osgood','Said','Isaak'];
+const CT_LP2=['Gavin','Karen','Osgood','Said'];
 const TEAM_GOALS=lpscTeamGoals();
 const METRICS=[
  
@@ -13268,7 +13268,7 @@ const fmt=v=>{if(!v)return'—';const d=new Date(String(v).slice(0,10)+'T12:00:0
 const age=v=>{if(!v)return null;const d=new Date(String(v).slice(0,10)+'T12:00:00');return isNaN(d)||d>new Date()?null:Math.max(0,Math.floor((Date.now()-d.getTime())/86400000))};
 const shortLp=v=>{const s=key(v);if(!s||s.indexOf('__removed')>=0)return'Unassigned';if(s.includes('de la riva')||s==='karen')return'Karen';if(s.includes('mcmahon')||s==='osgood')return'Osgood';if(s.includes('johnston')||s==='jordan')return'Jordan';if(s.includes('saleh')||s==='said')return'Said';if(s.includes('dill')||s==='gavin')return'Gavin';if(s.includes('isaak'))return'Isaak';return String(v||'').trim()};
 const cleanRm=v=>{const s=String(v||'').trim();return(!s||s.startsWith('__'))?'Unassigned':s};
-const RM_OPTIONS=['Unassigned','Amanda','Nyny'],LP_OPTIONS=['Unassigned','Gavin','Karen','Osgood','Jordan','Said','Isaak'];
+const RM_OPTIONS=['Unassigned','Amanda','Nyny'],LP_OPTIONS=['Unassigned','Gavin','Karen','Osgood','Said','Isaak'];
 function options(values,current){current=String(current||'Unassigned');return values.map(v=>'<option value="'+esc(v)+'"'+(v===current?' selected':'')+'>'+esc(v)+'</option>').join('')}
 function snapshot(){try{return window.CT_POWERBI_SNAPSHOT||JSON.parse(localStorage.getItem('ct_powerbi_snapshot_v1')||'null')}catch(e){return null}}
 function powerBiRows(){const s=snapshot();if(!s)return[];const src=(s.all_by_agent&&Object.keys(s.all_by_agent).length)?s.all_by_agent:(s.by_agent||{});return Object.values(src).filter(r=>r&&level(r.level))}
@@ -13440,7 +13440,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </style><style id="pm-coach-cleanup-css">#view-production-manager .pm-coach-card .pm-coach-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}#view-production-manager .pm-coach-metrics span{display:flex;flex-direction:column;gap:4px;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:11px 12px}#view-production-manager .pm-coach-metrics small{font-size:11px;font-weight:650;color:#647b90}#view-production-manager .pm-coach-metrics b{font-size:18px;color:#183b59}#view-production-manager .pm-coach-section .pm-source-note{overflow-wrap:anywhere;white-space:normal;max-width:100%;padding:10px;background:#f6f9fc;border-radius:8px;margin-bottom:12px}#view-production-manager .pm-coach-section .pm-source-note summary{font-weight:700;cursor:pointer}#view-production-manager .pm-coach-individual-period{align-items:flex-start}#view-production-manager .pm-coach-card{min-width:0}@media(max-width:700px){#view-production-manager .pm-coach-individual-period{display:block}#view-production-manager .pm-coach-period-buttons{margin-top:9px}#view-production-manager .pm-coach-period-buttons button{flex:1;padding:11px 8px}#view-production-manager .pm-coach-metrics{grid-template-columns:1fr}}</style><style id="pm-overdue-lead-detail-css">.pm-stalled-guide{background:#f4f8fb;border:1px solid #d7e4ec;border-radius:10px;padding:12px 14px;margin-bottom:12px;color:#36556d;font-size:11px;line-height:1.55}.pm-stalled-guide b{color:#102746}.pm-stalled-breakdown{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0 12px}.pm-stalled-breakdown span{border:1px solid #d7e4ec;background:#f8fafc;border-radius:999px;padding:5px 9px;font-size:10px;color:#31536b}.pm-stalled-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}.pm-stalled-actions button{border:1px solid #c9dce5;background:#fff;color:#174968;border-radius:8px;padding:7px 9px;font:inherit;font-size:10px;font-weight:750;cursor:pointer}.pm-stalled-actions button.primary{background:#102746;color:#fff;border-color:#102746}.pm-stalled-field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}.pm-stalled-field-grid>div{border:1px solid #e0e9ed;border-radius:8px;padding:9px 10px;min-width:0}.pm-stalled-field-grid dt{font-size:9px;color:#718391;text-transform:uppercase;letter-spacing:.04em;font-weight:800}.pm-stalled-field-grid dd{font-size:11px;color:#183a55;font-weight:700;margin-top:3px;overflow-wrap:anywhere}.pm-stalled-note{white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc;border-left:3px solid #9ab6c7;padding:9px 11px;border-radius:5px;font-size:11px;color:#405c70}@media(max-width:650px){.pm-stalled-field-grid{grid-template-columns:1fr}}</style><script id="ct-production-manager-js">
 (function(){
 'use strict';
-const LPS=['Gavin','Karen','Osgood','Jordan','Said','Isaak'];
+const LPS=['Gavin','Karen','Osgood','Said','Isaak'];
 const SNAP='Tuesday Call Plan Snapshot',LOG='LP Tuesday File Update';
 let state={rows:[],leadByKey:{},filter:'all',lp:'',q:'',loadedAt:0,stats:{},coachingPeriod:'wtd',coachingByLp:{},coachingSource:null,buildManagerNotes:{}};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -13736,7 +13736,7 @@ async function load(force){
  try{
   const now=new Date(),ytd=now.getFullYear()+'-01-01',wk=monday(),priorWeekDate=new Date(wk+'T12:00:00');priorWeekDate.setDate(priorWeekDate.getDate()-7);const priorWeek=priorWeekDate.toISOString().slice(0,10),historyCutoff=new Date(now);historyCutoff.setDate(historyCutoff.getDate()-365);const historySince=historyCutoff.toISOString().slice(0,10);
   const [scores,vel,snapshotRows,updateLogs,classRows,buildTouchLogs,managerNoteLogs]=await Promise.all([
-   sbFetch('GET','lp_scorecards?person=in.(Gavin,Karen,Osgood,Jordan,Said,Isaak)&week_key=gte.'+wk+'&select=person,week_key,data&limit=1000'),
+   sbFetch('GET','lp_scorecards?person=in.(Gavin,Karen,Osgood,Said,Isaak)&week_key=gte.'+wk+'&select=person,week_key,data&limit=1000'),
    sbFetch('GET','velocify_leads?date_added=gte.'+ytd+'&select=*&order=date_added.desc&limit=20000'),
    sbFetch('GET','amanda_activities?act_type=eq.Tuesday%20Call%20Plan%20Snapshot&act_date=gte.'+historySince+'&select=id,agent_name,act_type,act_date,notes,created_at&order=created_at.desc&limit=10000'),
    sbFetch('GET','amanda_activities?act_type=eq.LP%20Tuesday%20File%20Update&act_date=gte.'+historySince+'&select=id,agent_name,act_type,act_date,outcome,notes,follow_up_date,created_at&order=created_at.desc&limit=10000'),
@@ -13851,7 +13851,7 @@ const prior=window.lpv2Route;window.lpv2Route=function(route,btn){if(route==='pr
 (function(){
 'use strict';
 const SNAP='Tuesday Call Plan Snapshot', LOG='LP Tuesday File Update', CLASS='Tuesday Contact Classification', FUNDED='Funded Unit Snapshot', GOAL=400;
-const LPS=['Gavin','Karen','Osgood','Jordan','Said','Isaak'];
+const LPS=['Gavin','Karen','Osgood','Said','Isaak'];
 const norm=v=>String(v==null?'':v).trim().toLowerCase().replace(/\s+/g,' ');
 const clean=(v,n)=>String(v==null?'':v).replace(/[\]\r\n]/g,' ').replace(/\s+/g,' ').trim().slice(0,n||220);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -14721,7 +14721,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </script>
 <script id="v313-all-call-export">
 (function(){
-  const LPS=['Gavin','Karen','Osgood','Jordan','Said','Isaak'];
+  const LPS=['Gavin','Karen','Osgood','Said','Isaak'];
   const norm=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' ');
   const escCsv=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
   const meta=(n,k)=>{const m=String(n||'').match(new RegExp('\\['+k+':([^\\]]*)\\]','i'));return m?m[1].trim():''};
@@ -14801,7 +14801,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       if(!done)add({date:meta(p.notes,'TUE_PLAN_DATE')||p.act_date,agent:agent,outcome:excluded,notes:[client,meta(p.notes,'TXN_MILESTONE')].filter(Boolean).join(' · ')},person,lane==='LP_TXN'?'LP':'RM Team',lpName,excluded?'Tuesday exception · no outreach required':type,excluded?'Excluded':'Open');
     });
     rows.sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(a.person).localeCompare(String(b.person)));
-    const people=['Gavin','Karen','Osgood','Jordan','Said','Isaak','Amanda','Nyny','RM Team'];
+    const people=['Gavin','Karen','Osgood','Said','Isaak','Amanda','Nyny','RM Team'];
     const isCallOrUpdate=r=>r.status!=='Excluded'&&/call|update|conversation|talk[- ]?to|outreach|partner meeting|realtor meeting|face time|break bread/i.test(String(r.activity||''));
     const summary=people.map(person=>{const mine=person==='RM Team'?rows.filter(r=>r.team==='RM Team'):rows.filter(r=>r.person===person),work=mine.filter(r=>r.status!=='Excluded'),completed=work.filter(r=>r.status==='Completed').length,open=work.filter(r=>r.status==='Open').length,excluded=mine.filter(r=>r.status==='Excluded').length;return {'Person / Team':person,'Required records':work.length,'Completed':completed,'Open':open,'Excluded / data exceptions':excluded,'Calls / updates':work.filter(isCallOrUpdate).length}}).filter(r=>r['Required records']||r['Excluded / data exceptions']);
     const allWork=rows.filter(r=>r.status!=='Excluded');summary.push({'Person / Team':'ALL TEAM','Required records':allWork.length,'Completed':allWork.filter(r=>r.status==='Completed').length,'Open':allWork.filter(r=>r.status==='Open').length,'Excluded / data exceptions':rows.filter(r=>r.status==='Excluded').length,'Calls / updates':allWork.filter(isCallOrUpdate).length});
@@ -14909,7 +14909,7 @@ body:has(.ct-snapshot-drill.open),body:has(.ct-snapshot-drill.show){overflow:hid
 <script id="ct-score-detail-v40-js">
 (function(){
 'use strict';
-const LPS=['Gavin','Karen','Osgood','Jordan','Said','Isaak'];
+const LPS=['Gavin','Karen','Osgood','Said','Isaak'];
 const E=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const week=()=>typeof getWeekKey==='function'?getWeekKey(new Date()):(typeof mondayKey==='function'?mondayKey(new Date()):'');
 const total=(d,k)=>Object.keys(d||{}).reduce((n,x)=>n+((x===k||x.startsWith(k+'_'))?(Number(d[x])||0):0),0);
