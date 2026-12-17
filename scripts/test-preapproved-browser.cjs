@@ -180,6 +180,13 @@ function iso(d) { return new Date(Date.now() + d * 864e5 - new Date().getTimezon
       text = norm(await a2.textContent());
       for (const s of ['Left voicemail · Karen', 'Left message about rates', '555-0101', 'ava.agent@example.test', 'Original pre-approval', 'Outreach history'])
         assert.ok(text.includes(s), 'Details after refresh shows ' + s + ': ' + text);
+      assert.ok(!/Assigned (to|from)|pab-test\.xlsx/.test(text), 'no assignment/import entries in the LP view: ' + text);
+      await card(panel, 'Sample, Ava').locator('summary', { hasText: 'Details' }).click();
+      await filter(panel, 'remaining');
+      await card(panel, 'Sample, Ben').locator('summary', { hasText: 'Details' }).click();
+      assert.ok(!/Outreach history|Assigned/.test(norm(await card(panel, 'Sample, Ben').locator('details').textContent())), 'no history block before any outreach');
+      await filter(panel, 'followup');
+      a2 = card(panel, 'Sample, Ava');
       // Agent outcome on its own: recorded separately; the buyer stays in Follow-ups (not a buyer conversation).
       await a2.locator('[data-pab-agent-outcome]').selectOption('spoke');
       await card(panel, 'Sample, Ava').locator('[data-pab-save]').click();

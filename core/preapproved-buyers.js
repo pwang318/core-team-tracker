@@ -88,14 +88,15 @@
       ['New pre-approval sent', b.new_preapproval_sent ? 'Yes' + (b.new_preapproval_at ? ' · ' + esc(fmtWhen(b.new_preapproval_at)) + (b.new_preapproval_by ? ' · ' + esc(b.new_preapproval_by) : '') : '') : 'No']];
     if (opts.showLp) rows.push(['Original LPs', esc([b.source_lp1, b.source_lp2].filter(Boolean).join(' / ')) || '']);
     rows = rows.filter(function (r) { return r[1] !== '' && r[1] !== null && r[1] !== undefined; });
-    var act = (b.activity || []).map(function (x) {
+    // LPs see only real outreach (calls, notes, pre-approval). Assignment/import entries are for management only.
+    var act = (b.activity || []).filter(function (x) { return opts.showLp || x.kind !== 'assignment'; }).map(function (x) {
       var what = x.kind === 'call' ? 'Buyer: ' + P.outcomeLabel(x.outcome) : x.kind === 'agent_call' ? 'Agent: ' + P.agentOutcomeLabel(x.outcome) : x.kind === 'preapproval' ? 'New pre-approval sent: ' + (x.new_preapproval_sent ? 'Yes' : 'No') : x.kind === 'assignment' ? 'Assigned to ' + x.lp : 'Note';
       return '<li><b>' + esc(what) + '</b> · ' + esc(x.created_by || x.lp || '') + ' · ' + esc(fmtWhen(x.created_at)) +
         (x.follow_up_date ? ' · follow-up ' + esc(fmtDate(x.follow_up_date)) : '') + (x.notes ? '<div class="pab-note">' + esc(x.notes) + '</div>' : '') + '</li>';
     }).join('');
     return '<details class="pab-details"><summary>Details</summary><dl class="pab-dl">' + rows.map(function (r) { return '<div><dt>' + esc(r[0]) + '</dt><dd>' + r[1] + '</dd></div>'; }).join('') + '</dl>' +
       (b.milestone_comments ? '<div class="pab-comments"><b>File comments</b> ' + esc(b.milestone_comments) + '</div>' : '') +
-      '<div class="pab-hist"><b>Outreach history</b>' + (act ? '<ol>' + act + '</ol>' : '<p class="cx-note">No outreach recorded yet.</p>') + '</div></details>';
+      (act ? '<div class="pab-hist"><b>Outreach history</b><ol>' + act + '</ol></div>' : '') + '</details>';
   }
   function formHtml(b, d, busy) {
     var dis = busy ? ' disabled' : '';
