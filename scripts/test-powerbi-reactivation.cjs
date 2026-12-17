@@ -11,6 +11,7 @@ assert.equal(R.canonicalKey('Heather Minor'),R.canonicalKey('HEATHER HENRY-MINOR
 assert.equal(R.canonicalKey('HEATHER HENRY- MINOR'),R.canonicalKey('Heather Henry-Minor'));
 assert.equal(R.canonicalKey('Payne, Donald Jr.'),R.canonicalKey('DONALD PAYNE JR'));
 assert.equal(R.canonicalKey('  José   García '),'jose garcia');
+assert.equal(R.canonicalKey('JORDAN HOLLIBAUGH'),R.canonicalKey('Jordan Holibaugh'),'Holibaugh confirmed 12/17');
 assert.equal(R.canonicalKey('Present Agent 1')===R.canonicalKey('Present Agent 2'),false,'digits are not initials');
 const idx=R.buildReportIndex(['MEGAN LYNCH','SHAYNE BOYD','HEATHER HENRY-MINOR','YVETTA HARRISON','YVETTE HARRISON','KATHERINE DE LA ROSA']);
 assert.equal(R.matchAgent('Megan  Lynch',idx).status,'present');
