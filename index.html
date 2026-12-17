@@ -5744,12 +5744,13 @@ async function handleUpload(input){
       try{await window.lpWriteHealthSnapshots();}
       catch(healthErr){console.warn("Health snapshot write failed (non-critical):",healthErr.message);}
 
-      // Reactivation: LP-assigned agents missing from this verified upload move to Amanda
-      // (protected relationships stay). Guards in the shared module stop partial uploads.
+      // Reactivation (2026-12-14): LP relationships with no qualifying business in 90 days move to
+      // Amanda unless protected. Runs only when the shared server verified this exact upload; the
+      // database re-checks every protection and applies each transfer atomically, once per report.
       try{
-        if(typeof window.lpReconcileReactivation==="function"){
-          var rxRun=await window.lpReconcileReactivation();
-          if(rxRun&&rxRun.result){var rxMoved=rxRun.result.moved.length;if(typeof showToast==="function")showToast("Reactivation updated: "+rxMoved+" agent"+(rxMoved===1?"":"s")+" moved off LP portfolios"+(rxRun.plan.protected.length?" · "+rxRun.plan.protected.length+" protected":""),"success");}
+        if(typeof window.lpReconcileReactivation==="function"&&livePbSummary&&livePbSummary.verified){
+          var rxRun=await window.lpReconcileReactivation({rows:validPbRows,fileName:file.name,levels:pbSnapshot.levels});
+          if(rxRun&&rxRun.result){var rxMoved=rxRun.result.moved.length;if(typeof showToast==="function")showToast("Reactivation updated: "+rxMoved+" agent"+(rxMoved===1?"":"s")+" moved to Amanda"+(rxRun.plan.review.length?" · "+rxRun.plan.review.length+" for Director review":"")+(rxRun.result.errors.length?" · "+rxRun.result.errors.length+" issue(s), see console":""),rxRun.result.errors.length?"error":"success");}
           else if(rxRun&&(!rxRun.check.ok||rxRun.plan.blocked)&&typeof showToast==="function")showToast("Reactivation not run: "+((rxRun.check.errors||[])[0]||rxRun.plan.blocked),"error");
         }
       }catch(rxErr){console.warn("Reactivation reconciliation failed (upload itself is saved):",rxErr.message);}
@@ -14685,7 +14686,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 })();
 </script>
 <!-- Velocify ownership safety: source records are retained pending Velocify confirmation. Never silently remove a disputed application row or reassign its original LP. -->
-<script defer src="./ui/director-only-warnings.js?v=20261110"></script><script defer src="./core/powerbi-reactivation.js?v=20261208-react10"></script><script defer src="./core/reactivation-hook.js?v=20261208-react5"></script><script defer src="./core/core-logic.js?v=20261215-exact-lp"></script><script defer src="./core/core-app.js?v=20261215-operating-plan"></script><style id="ct-three-section-mobile-cleanup">
+<script defer src="./ui/director-only-warnings.js?v=20261110"></script><script defer src="./core/powerbi-reactivation.js?v=20261217-rx2"></script><script defer src="./core/reactivation-hook.js?v=20261217-rx2"></script><script defer src="./core/core-logic.js?v=20261215-exact-lp"></script><script defer src="./core/core-app.js?v=20261215-operating-plan"></script><style id="ct-three-section-mobile-cleanup">
 .who-bar .ct-nav-btn[data-route="portfolio"] .ct-nav-icon,.who-bar .ct-nav-btn[data-route="core-command"] .ct-nav-icon,.who-bar .ct-nav-btn[data-route="core-plan"] .ct-nav-icon{display:none!important}
 @media(max-width:980px){
 .who-bar{flex-direction:row!important;flex-wrap:wrap!important;overflow-x:visible!important;overflow-y:visible!important;white-space:normal!important;align-items:stretch!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important}

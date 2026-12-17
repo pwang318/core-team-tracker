@@ -1,39 +1,39 @@
 /*
- * Power BI → Amanda Reactivation reconciliation (shared by the LP and RM trackers).
+ * Power BI → Amanda Reactivation (shared by the LP and RM trackers).
  *
- * Business rule: LPs service productive relationships. An LP-assigned agent who is no longer on
- * the latest complete Power BI report moves to LP "Unassigned" with Amanda as RM, categorized as
- * Reactivation. Previous LP/RM, the date and the reason are kept in a ledger row so nothing is lost.
- * Agents never return to an LP automatically; only the reintroduction step in Amanda's tracker does that.
+ * Business rule (2026-12-14): an LP-assigned agent with no qualifying business in the last 90 days
+ * (lead, file started, contract, close or referral) and nothing in progress moves to LP "Unassigned"
+ * with Amanda as RM, categorized as Reactivation, unless a relationship-management decision protects
+ * it (Director-owned, strategic partner, builder, archived/removed/excluded, do not contact, manual
+ * exception, active transaction, pipeline, pending referral or open commitment). Presence in the
+ * Power BI report alone never decides anything.
  *
- * Storage (existing tables only, no schema change):
- *   agent_assignments  lp -> 'Unassigned', rm -> 'Amanda' (conditional on the previous LP, so a
- *                      concurrent manual change always wins)
- *   rm_work_queue      owner 'Reactivation Ledger'  status reactivation | ready_for_lp | reactivated | exception | run
- *                      owner 'Amanda' source 'Power BI Reactivation' status open -> outreach task
- *   partner_directory  lp -> 'Unassigned', rm -> 'Amanda' for the same agent
- * Profiles, production classification, contact details, notes and activity history are never written.
+ * Power BI is the source of truth for production; Supabase is the source of truth for ownership and
+ * relationship decisions. This module never merges, restores, deletes or edits profiles.
+ *
+ * Writes happen only through database functions (migration 20261214200000_reactivation_safeguards.sql):
+ *   rx_register_batch / rx_claim_batch  one verified upload = one reconciliation, never twice
+ *   rx_apply_transfer                   one atomic transfer per agent with server-side protection checks,
+ *                                       ledger history, at most one open task, directory mirror, audit row
+ *   rx_finish_batch                     run record;  rx_rollback_transfer / rx_rollback_batch: undo (SQL editor)
+ * Without those functions, or without a verified batch, everything here is preview only.
  */
 (function(root,factory){
   if(typeof module==="object"&&module.exports)module.exports=factory();
   else root.CTReactivation=factory();
 })(typeof self!=="undefined"?self:this,function(){
   "use strict";
-  var VERSION="2026-12-08.5";
-  var LPS=["Gavin","Jordan","Karen","Osgood","Said"];
+  var VERSION="2026-12-14.1";
+  var LPS=["Gavin","Karen","Osgood","Said"]; // active LP2 roster (Jordan departed Dec 2026)
   var SOURCE="Power BI Reactivation";
   var LEDGER_OWNER="Reactivation Ledger";
-  var REASON="Missing from Latest Power BI";
+  var REASON="Missing from Latest Power BI"; // fallback label for ledger rows written before 2026-12-14
   var TASK_TYPE="Reconnect Outreach"; // existing activity type, so logged outreach clears the task automatically
   var TASKS_PER_DAY=8;
-  var LIVE_LEDGER=["reactivation","ready_for_lp","director"];
   var DIRECTOR="Nyny";
-  // Director-approved restores (12/8/2026): archived agents on Power BI who still work with this LP.
-  // Every other archived Power BI agent stays off the roster (no longer with us, or with another LO).
-  var APPROVED_RESTORES={"claudia chueco":"Karen","elton nguyen":"Osgood"};
   // Verified aliases: the same person written differently in Power BI and the tracker.
   var VERIFIED_ALIASES={"heather minor":"heather henry minor","heather minier":"heather henry minor","yvetta":"yvetta harrison","slavi jordanov":"slavisha jordanov","sasha antonova":"alexandra antonova","sarah shumaker":"sarah schumaker","calum dilbert":"calvin dibert","jennifer hochmiller":"jenny hochmiller"};
-  // Director-confirmed correct spellings (12/8/2026): when duplicates merge, this record is kept.
+  // Director-confirmed correct spellings (12/8/2026): suggested keeper when a Director reviews a duplicate.
   var PREFERRED_NAMES=["sarah schumaker","calvin dibert","jenny hochmiller"];
   var STRATEGIC_NAMES=["lyndsay myers","micah myers","morgan stone","ian temple","brian pol","addie ashworth","katie mastroianni","jennifer mcintyre","keisha todhunter"];
   var STRATEGIC_ORGS=[["rockford","Rockford"],["sam cooper","Sam Cooper Team"],["thrive","Thrive"]];
@@ -52,10 +52,6 @@
   // Middle initials are ignored ("Shayne D. Boyd" = "Shayne Boyd").
   function looseKey(value){return nameKey(value).split(" ").filter(function(t){return !/^[a-z]$/.test(t);}).join(" ");}
   function canonicalKey(value){var k=looseKey(value);return VERIFIED_ALIASES[k]||k;}
-  // rm_work_queue is unique per (week, agent_key). History rows get their own key namespace so they
-  // never block the agent's outreach task in the same week, or a duplicate's keeper. Readers match
-  // history by agent_name, never by agent_key.
-  function ledgerKey(kind,name){return "ledger:"+kind+":"+nameKey(name);}
   function editDistance(a,b){var m=[],i,j;for(i=0;i<=a.length;i++)m[i]=[i];for(j=1;j<=b.length;j++)m[0][j]=j;
     for(i=1;i<=a.length;i++)for(j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return m[a.length][b.length];}
 
@@ -136,9 +132,9 @@
   }
 
   /*
-   * Duplicate identities: two live assignment rows that are the same person (same normalized name or a
-   * verified alias). Keep the most complete record (active profile, then LP-assigned, then fuller name)
-   * and retire the others as __REMOVED__ with a "merged" history row. Activity history is not moved.
+   * Possible duplicate identities: two live assignment rows that normalize to the same name or a
+   * verified alias. Reported for Director review only, with a suggested keeper (most complete record);
+   * this module never retires, merges or deletes a record.
    */
   function findDuplicates(assignments,profiles){
     var prof=new Map();(profiles||[]).forEach(function(p){prof.set(String(p.agent_name||"").trim().toLowerCase(),p);});
@@ -155,61 +151,102 @@
     return out;
   }
 
-  /* Pure planning step: who stays, who moves, who is protected, and what is uncertain. */
+  /*
+   * Qualifying business for one agent. Sources: the Power BI row in this upload (lead, file started,
+   * contract and close dates; active prequals and pipeline), the last stamped profile dates and
+   * Velocify referrals. A future contract or closing date is scheduled business, so the agent is active.
+   * Dormant = no qualifying business for more than DORMANT_DAYS whole days and nothing in progress.
+   */
+  var DORMANT_DAYS=90;
+  var BUSINESS_COLUMNS=[["Latest Lead (In Velocify)","Latest lead"],["Latest File Started","Latest file started"],["Latest Contract","Latest contract"],["Latest Close","Latest close"]];
+  var PROFILE_DATES=[["latest_lead_date","Latest lead"],["latest_file_started_date","Latest file started"],["latest_contract_date","Latest contract"],["latest_close_date","Latest close"]];
+  var NOT_A_REFERRAL=/fake|bad lead|test lead|duplicate/i;
+  function dayNumber(iso){var t=Date.parse(String(iso||"").slice(0,10)+"T00:00:00Z");return isFinite(t)?Math.round(t/DAY):NaN;}
+  function daysSince(iso,today){return dayNumber(today)-dayNumber(iso);}
+  function num(v){var n=parseFloat(String(v==null?"":v).replace(/[$,%\s]/g,""));return isFinite(n)?n:0;}
+  function businessEvidence(row,profile,leads,today){
+    var dates=[];
+    if(row)BUSINESS_COLUMNS.forEach(function(c){var d=excelDay(row[c[0]]);if(d)dates.push({date:d,what:c[1]});});
+    if(profile)PROFILE_DATES.forEach(function(c){var d=String(profile[c[0]]||"").slice(0,10);if(/^\d{4}-\d\d-\d\d$/.test(d))dates.push({date:d,what:c[1]});});
+    (leads||[]).forEach(function(l){var d=String(l.date_added||"").slice(0,10);if(/^\d{4}-\d\d-\d\d$/.test(d)&&!NOT_A_REFERRAL.test(l.status||""))dates.push({date:d,what:"Referred lead"});});
+    var scheduled=dates.filter(function(d){return d.date>today&&/contract|close/i.test(d.what);});
+    var past=dates.filter(function(d){return d.date<=today;}).sort(function(a,b){return b.date.localeCompare(a.date);});
+    var pipeline=row?num(row["Active Prequals"])+num(row["Active In Pipeline"]):0;
+    var latest=past[0]||null,days=latest?daysSince(latest.date,today):Infinity;
+    return {latest:latest,days:days,pipeline:pipeline,scheduled:scheduled.length>0,dormant:days>DORMANT_DAYS&&pipeline<=0&&!scheduled.length};
+  }
+
+  /*
+   * Pure planning step. Every LP-assigned relationship lands in exactly one list:
+   *   active     qualifying business within 90 days, or business in progress: stays with the LP
+   *   protected  dormant or missing but protected by a relationship-management decision: stays
+   *   review     ambiguous (possible duplicate, uncertain name match, no shared profile): a Director decides
+   *   moves      dormant, unprotected and unambiguous: eligible for Reactivation with Amanda
+   * Nothing is merged, restored or deleted by this module.
+   */
   function plan(ctx,report,opts){
-    opts=opts||{};var today=opts.today||isoDay(new Date()),now=Date.parse(today+"T12:00:00");
+    opts=opts||{};var today=opts.today||isoDay(new Date());
     var profiles=new Map();(ctx.profiles||[]).forEach(function(p){var k=canonicalKey(p.agent_name);if(!profiles.has(k))profiles.set(k,p);});
     var leadsBy=new Map();(ctx.leads||[]).forEach(function(l){var k=canonicalKey(l.referral_partner_name);if(!k)return;if(!leadsBy.has(k))leadsBy.set(k,[]);leadsBy.get(k).push(l);});
     var ledgerBy=new Map();(ctx.ledger||[]).forEach(function(r){if(r.status==="run")return;var k=canonicalKey(r.agent_name);if(!ledgerBy.has(k))ledgerBy.set(k,[]);ledgerBy.get(k).push(r);});
     var flagsBy=new Set((ctx.flags||[]).filter(function(f){return !f.resolved;}).map(function(f){return canonicalKey(f.agent_name);}));
     var followBy=new Map();(ctx.followups||[]).forEach(function(f){if(String(f.followup_date||"")>=today){var k=canonicalKey(f.agent_name);followBy.set(k,(followBy.get(k)||[]).concat(f.followup_date));}});
+    var workBy=new Map();(ctx.openWork||[]).forEach(function(w){if(w.source===SOURCE)return;var k=canonicalKey(w.agent_name);if(!k)return;workBy.set(k,(workBy.get(k)||[]).concat(w.owner+" "+(w.work_date||"")));});
+    var dirBy=new Map();(ctx.directory||[]).forEach(function(d){var k=canonicalKey(d.name);if(!dirBy.has(k))dirBy.set(k,[]);dirBy.get(k).push(d);});
     var lpRows=(ctx.assignments||[]).filter(function(a){return LPS.indexOf(a.lp)>=0;});
     var before={};LPS.forEach(function(l){before[l]=0;});lpRows.forEach(function(a){before[a.lp]++;});
-    var duplicates=findDuplicates(ctx.assignments,ctx.profiles),retired=new Set();
-    duplicates.forEach(function(d){d.retire.forEach(function(r){retired.add(r.agent_name);});});
-    var out={present:[],moves:[],protected:[],uncertain:[],duplicates:duplicates,before:before,lpTotal:lpRows.length,reportSize:report.index.size,today:today};
+    var duplicates=findDuplicates(ctx.assignments,ctx.profiles),dupKeys=new Set(duplicates.map(function(d){return d.key;}));
+    var out={active:[],present:[],moves:[],protected:[],review:[],duplicates:duplicates,restores:[],before:before,lpTotal:lpRows.length,reportSize:report.index.size,today:today,dormantDays:DORMANT_DAYS};
+    out.uncertain=out.review; // older readers
     lpRows.forEach(function(a){
-      if(retired.has(a.agent_name))return; // duplicate record: merged into its keeper, not moved
-
+      var k=canonicalKey(a.agent_name),p=profiles.get(k)||null,base={name:a.agent_name,lp:a.lp,rm:a.rm||""};
+      if(dupKeys.has(k)){out.review.push(Object.assign(base,{kind:"duplicate",note:"Possible duplicate record; a Director confirms before anything changes"}));return;}
       var m=matchAgent(a.agent_name,report.index);
-      if(m.status==="present"){out.present.push({name:a.agent_name,lp:a.lp,via:m.via});return;}
-      if(m.status==="uncertain"){out.uncertain.push({name:a.agent_name,lp:a.lp,rm:a.rm||"",note:m.note});return;}
-      var k=canonicalKey(a.agent_name),p=profiles.get(k)||null,reasons=[];
+      if(m.status==="uncertain"){out.review.push(Object.assign(base,{kind:"name match",note:m.note}));return;}
+      var row=m.status==="present"&&report.rowsByKey?report.rowsByKey.get(canonicalKey(a.agent_name))||report.rowsByKey.get(nameKey(a.agent_name))||null:null;
+      var ev=businessEvidence(row,p,leadsBy.get(k),today),reasons=[];
+      // Relationship-management decisions (Supabase) always win over production data.
       var strat=strategicReason(a.agent_name,p)||(opts.strategicCheck?opts.strategicCheck(a.agent_name,p):"");
-      // Strategic / Director-owned relationships leave the LP portfolio but go to the Director, not Reactivation.
+      var dirs=dirBy.get(k)||[];
       if(EXCLUDED.indexOf(nameKey(a.agent_name))>=0)reasons.push("Excluded account");
-      var archivedRel=!!(p&&(p.relationship_status==="inactive"||p.display_name==="__HIDDEN__"||p.display_name==="__ROSTER_DELETE_V42__"));
+      if(String(a.rm||"").trim().toLowerCase()===DIRECTOR.toLowerCase()||dirs.some(function(d){return String(d.rm||"").trim().toLowerCase()===DIRECTOR.toLowerCase();}))reasons.push("Director-owned account");
+      if(strat)reasons.push(strat);
+      else if(p&&p.relationship_type&&p.relationship_type!=="realtor")reasons.push("Protected relationship type ("+p.relationship_type+")");
+      if(/builder/i.test(String(p&&(p.powerbi_level||p.tier)||"")+" "+String(a.level||"")))reasons.push("Builder");
+      if(p&&(p.relationship_status==="inactive"||p.display_name==="__HIDDEN__"||p.display_name==="__ROSTER_DELETE_V42__"))reasons.push("Archived or removed relationship");
+      if(dirs.length&&dirs.every(function(d){return d.archived;}))reasons.push("Archived in Partner Directory");
       if(p&&p.do_not_contact)reasons.push("Do not contact");
-      (ledgerBy.get(k)||[]).forEach(function(r){if(r.status==="exception")reasons.push("Approved manual exception"+(parseLedger(r).note?": "+parseLedger(r).note:""));});
+      (ledgerBy.get(k)||[]).forEach(function(r){
+        if(r.status==="exception")reasons.push("Approved manual exception"+(parseLedger(r).note?": "+parseLedger(r).note:""));
+        var back=parseLedger(r).reactivated_at||"";if(r.status==="reactivated"&&back&&daysSince(back,today)<=DORMANT_DAYS)reasons.push("Reintroduced to LP on "+back.slice(0,10));
+      });
       var leads=leadsBy.get(k)||[];
-      var txn=leads.filter(function(l){var t=Date.parse(l.last_update||l.date_added||"");return TRANSACTION_LEAD.test(l.status||"")&&isFinite(t)&&now-t<90*DAY;});
-      if(txn.length)reasons.push("Outstanding transaction ("+txn.map(function(l){return l.status+" "+String(l.last_update||l.date_added).slice(0,10);}).join("; ")+")");
-      var open=leads.filter(function(l){var t=Date.parse(l.last_update||l.date_added||"");return !TERMINAL_LEAD.test(l.status||"")&&!TRANSACTION_LEAD.test(l.status||"")&&isFinite(t)&&now-t<90*DAY;});
-      if(open.length)reasons.push("Active buyer opportunity ("+open.length+" open lead"+(open.length>1?"s":"")+" in the last 90 days)");
+      var txn=leads.filter(function(l){var d=String(l.last_update||l.date_added||"").slice(0,10);return TRANSACTION_LEAD.test(l.status||"")&&/^\d{4}/.test(d)&&daysSince(d,today)<=DORMANT_DAYS;});
+      if(txn.length)reasons.push("Active transaction ("+txn.map(function(l){return l.status;}).join("; ")+")");
+      if(ev.scheduled)reasons.push("Scheduled contract or closing");
+      if(ev.pipeline>0)reasons.push("Active preapprovals or pipeline ("+ev.pipeline+")");
+      var open=leads.filter(function(l){var d=String(l.last_update||l.date_added||"").slice(0,10);return !TERMINAL_LEAD.test(l.status||"")&&!TRANSACTION_LEAD.test(l.status||"")&&/^\d{4}/.test(d)&&daysSince(d,today)<=DORMANT_DAYS;});
+      if(open.length)reasons.push("Pending referral ("+open.length+" open lead"+(open.length>1?"s":"")+")");
       if(flagsBy.has(k))reasons.push("Unresolved LP flag");
-      if(followBy.has(k))reasons.push("Open LP follow-up due "+followBy.get(k).join(", "));
-      var item={name:a.agent_name,lp:a.lp,rm:a.rm||"",level:(p&&p.powerbi_level)||a.level||"",closed_past_year:Number(a.closed_past_year||(p&&p.closes_past_year)||0),
-        route:strat?"director":"amanda",newRm:strat?DIRECTOR:"Amanda",strategic:strat||"",archived:archivedRel,
-        total_leads:Number(p&&p.total_leads_past_year||0),latest_lead:p&&p.latest_lead_date||"",latest_close:p&&p.latest_close_date||"",hasProfile:!!p,score:priorityScore(a,p),updated_at:a.updated_at||null};
-      if(reasons.length){item.reasons=reasons;out.protected.push(item);}else out.moves.push(item);
+      if(followBy.has(k))reasons.push("Open follow-up commitment due "+followBy.get(k).join(", "));
+      if(workBy.has(k))reasons.push("Open commitment ("+workBy.get(k).join("; ")+")");
+      var item=Object.assign(base,{level:(p&&p.powerbi_level)||a.level||"",closed_past_year:Number(a.closed_past_year||(p&&p.closes_past_year)||0),
+        route:"amanda",newRm:"Amanda",inReport:m.status==="present",lastBusiness:ev.latest?ev.latest.date:"",lastBusinessWhat:ev.latest?ev.latest.what:"",daysSinceBusiness:isFinite(ev.days)?ev.days:null,
+        total_leads:Number(p&&p.total_leads_past_year||0),latest_lead:p&&p.latest_lead_date||"",latest_close:p&&p.latest_close_date||"",hasProfile:!!p,score:priorityScore(a,p),updated_at:a.updated_at||null});
+      if(!ev.dormant){out.active.push(item);if(m.status==="present")out.present.push(item);return;}
+      if(reasons.length){item.reasons=reasons;out.protected.push(item);return;}
+      if(!p){item.kind="no profile";item.note="No shared relationship profile; a Director confirms who this is before it moves";out.review.push(item);return;}
+      out.moves.push(item);
     });
     out.moves.sort(function(x,y){return y.score-x.score||x.name.localeCompare(y.name);});
     var after={};LPS.forEach(function(l){after[l]=before[l];});out.moves.forEach(function(m){after[m.lp]--;});
-    var retiredLp=0;duplicates.forEach(function(d){d.retire.forEach(function(r){if(LPS.indexOf(r.lp)>=0){after[r.lp]--;retiredLp++;}});});
-    // Approved restores: only rows currently __REMOVED__, on the report, with no live assignment elsewhere.
-    var restoreMap=opts.restores||APPROVED_RESTORES,live=new Set();
-    (ctx.assignments||[]).forEach(function(a){if(a.lp!=="__REMOVED__")live.add(canonicalKey(a.agent_name));});
-    out.restores=[];var seenR=new Set();
-    (ctx.assignments||[]).forEach(function(a){var k=canonicalKey(a.agent_name),lp=restoreMap[k];
-      if(!lp||a.lp!=="__REMOVED__"||live.has(k)||seenR.has(k)||matchAgent(a.agent_name,report.index).status!=="present")return;
-      seenR.add(k);out.restores.push({name:a.agent_name,lp:lp,rm:a.rm||"",level:a.level||""});after[lp]++;});
-    out.after=after;out.lpTotalAfter=out.lpTotal-out.moves.length-retiredLp+out.restores.length;
+    out.after=after;out.lpTotalAfter=out.lpTotal-out.moves.length;
     var cap=opts.maxShare||0.6;
     out.blocked=out.lpTotal>0&&out.moves.length>Math.floor(out.lpTotal*cap)&&!opts.allowLargeMove?"This report would move "+out.moves.length+" of "+out.lpTotal+" LP relationships (more than "+Math.round(cap*100)+"%). Confirm the report is complete before running.":"";
     // Outreach schedule: most productive history first, a steady number per business day.
     var load={};(ctx.openTasks||[]).forEach(function(t){load[t.work_date]=(load[t.work_date]||0)+1;});
     var days=businessDays(today,60),di=0;
-    out.moves.forEach(function(m){if(m.route==="director"){m.task_date="";return;}while(di<days.length&&(load[days[di]]||0)>=TASKS_PER_DAY)di++;m.task_date=days[Math.min(di,days.length-1)];load[m.task_date]=(load[m.task_date]||0)+1;});
+    out.moves.forEach(function(m){while(di<days.length&&(load[days[di]]||0)>=TASKS_PER_DAY)di++;m.task_date=days[Math.min(di,days.length-1)];load[m.task_date]=(load[m.task_date]||0)+1;});
     return out;
   }
 
@@ -222,19 +259,21 @@
     }
     throw new Error("Too many rows reading "+path.split("?")[0]+"; stopped for safety.");
   }
+  // Every protection source is required: if one cannot be read, nothing is planned (no silent gaps).
   async function loadContext(api){
     var q=encodeURIComponent;
     var res=await Promise.all([
       pagedGet(api,"agent_assignments?select=agent_name,lp,rm,level,closed_past_year,updated_at&order=agent_name.asc"),
       pagedGet(api,"agent_profiles?select=agent_name,email,phone,brokerage,relationship_type,strategic_partner_category,relationship_status,display_name,do_not_contact,powerbi_last_seen_at,powerbi_level,tier,closes_past_year,total_leads_past_year,latest_lead_date,latest_close_date&order=agent_name.asc"),
       pagedGet(api,"velocify_leads?select=referral_partner_name,status,date_added,last_update&order=date_added.desc"),
-      pagedGet(api,"rm_followups?select=agent_name,lp,followup_date&order=id.asc").catch(function(){return [];}),
-      pagedGet(api,"lp_flags?select=agent_name,lp,resolved&resolved=eq.false&order=id.asc").catch(function(){return [];}),
+      pagedGet(api,"rm_followups?select=agent_name,lp,followup_date&order=id.asc"),
+      pagedGet(api,"lp_flags?select=agent_name,lp,resolved&resolved=eq.false&order=id.asc"),
       pagedGet(api,"rm_work_queue?select=id,agent_name,agent_key,status,reason,tier,work_date,created_at&owner=eq."+q(LEDGER_OWNER)+"&order=created_at.asc"),
       pagedGet(api,"rm_work_queue?select=id,agent_name,agent_key,work_date,status&owner=eq.Amanda&source=eq."+q(SOURCE)+"&status=eq.open&order=work_date.asc"),
-      pagedGet(api,"partner_directory?select=id,name,lp,rm,archived&order=name.asc").catch(function(){return [];})
+      pagedGet(api,"partner_directory?select=id,name,lp,rm,archived&order=name.asc"),
+      pagedGet(api,"rm_work_queue?select=agent_name,owner,source,work_date&status=eq.open&owner=in.(Amanda,Nyny)&order=work_date.asc")
     ]);
-    return {assignments:res[0],profiles:res[1],leads:res[2],followups:res[3],flags:res[4],ledger:res[5],openTasks:res[6],directory:res[7]};
+    return {assignments:res[0],profiles:res[1],leads:res[2],followups:res[3],flags:res[4],ledger:res[5],openTasks:res[6],directory:res[7],openWork:res[8]};
   }
   function lastRun(ctx){
     var runs=(ctx.ledger||[]).filter(function(r){return r.status==="run";}).map(parseLedger).filter(function(r){return r.named;});
@@ -243,145 +282,107 @@
   // Report from the rows of an upload (array of objects keyed by Power BI column header).
   function reportFromRows(rows,uploadDay){
     uploadDay=uploadDay||isoDay(new Date());
-    var names=[],asOf="",los=new Set(),headers=null;
+    var names=[],asOf="",los=new Set(),headers=null,byKey=new Map();
     (rows||[]).forEach(function(r){
       if(!headers)headers=Object.keys(r||{});
       var n=String(r&&r["Agent"]||"").trim();if(!n||/^agent$|^nan$/i.test(n))return;names.push(n);
+      [canonicalKey(n),nameKey(n)].forEach(function(k){if(k&&!byKey.has(k))byKey.set(k,r);});
       if(r["LO"])los.add(String(r["LO"]).trim().toUpperCase());
-      ["Latest Lead (In Velocify)","Latest File Started","Latest Contract","Latest Close"].forEach(function(c){var d=excelDay(r[c]);if(d&&d<=uploadDay&&d>asOf)asOf=d;});
+      BUSINESS_COLUMNS.forEach(function(c){var d=excelDay(r[c[0]]);if(d&&d<=uploadDay&&d>asOf)asOf=d;});
     });
-    return {index:buildReportIndex(names),asOf:asOf,headers:headers,loanOfficers:Array.from(los),source:"upload"};
+    return {index:buildReportIndex(names),rowsByKey:byKey,asOf:asOf,headers:headers,loanOfficers:Array.from(los),source:"upload"};
   }
   function excelDay(v){
     if(v==null||v==="")return "";
     var d=v instanceof Date?v:(typeof v==="number"&&v>20000?new Date(Math.round((v-25569)*DAY)):new Date(v));
     return isNaN(d)||d.getFullYear()<1990?"":d.toISOString().slice(0,10);
   }
-  // Report from the population the last upload stamped on agent_profiles (same 140 rows as the file).
+  // Preview-only report from the population the last upload stamped on agent_profiles.
   function reportFromProfiles(profiles){
     var stamps=(profiles||[]).map(function(p){return Date.parse(p.powerbi_last_seen_at||"");}).filter(isFinite);
     if(!stamps.length)return {index:buildReportIndex([]),asOf:"",source:"profiles"};
     var latest=Math.max.apply(null,stamps),pop=(profiles||[]).filter(function(p){var t=Date.parse(p.powerbi_last_seen_at||"");return isFinite(t)&&latest-t<5*60000;});
-    // Scheduled (future) closings are not evidence of report freshness; cap at the upload day.
     var cap=isoDay(new Date(latest)),asOf="";pop.forEach(function(p){[p.latest_lead_date,p.latest_close_date].forEach(function(d){d=String(d||"").slice(0,10);if(d<=cap&&d>asOf)asOf=d;});});
     return {index:buildReportIndex(pop.map(function(p){return p.agent_name;})),asOf:asOf,stamp:new Date(latest).toISOString(),source:"profiles"};
   }
 
+  /* Stable fingerprint of an upload's content, so the same report is reconciled once. */
+  async function batchChecksum(rows){
+    var cols=["Agent","Level","Active Prequals","Active In Pipeline","Total Leads Past Year","Closed Past Year","Closed Past Year Vol"].concat(BUSINESS_COLUMNS.map(function(c){return c[0];}));
+    var lines=(rows||[]).map(function(r){return cols.map(function(c){var v=r&&r[c];return v instanceof Date?isoDay(v):String(v==null?"":v).trim();}).join("\u001f");}).sort();
+    var bytes=new TextEncoder().encode(lines.join("\u001e"));
+    var subtle=(typeof crypto!=="undefined"&&crypto.subtle)?crypto.subtle:null;
+    if(!subtle)throw new Error("This browser cannot fingerprint the upload; reconciliation was not run.");
+    var h=await subtle.digest("SHA-256",bytes);
+    return Array.from(new Uint8Array(h)).map(function(b){return b.toString(16).padStart(2,"0");}).join("");
+  }
+  async function registerBatch(api,rows,meta){
+    meta=meta||{};var report=reportFromRows(rows,meta.today);
+    return api.rpc("rx_register_batch",{p_checksum:await batchChecksum(rows),p_file_name:meta.fileName||"",p_row_count:(rows||[]).length,p_unique_agents:report.index.size,p_as_of:report.asOf||null,p_levels:meta.levels||{}});
+  }
+  function missingSafeguards(e){return /PGRST202|could not find the function|function .* does not exist|404/i.test(String(e&&e.message||e));}
+  var SAFEGUARDS_MISSING="Database safeguards are not installed yet (migration 20261214200000_reactivation_safeguards.sql). Nothing was moved.";
+
+  /*
+   * Applies planned moves. Each transfer is one database transaction (rx_apply_transfer) that re-checks
+   * every protection, writes history, changes ownership, creates at most one open outreach task,
+   * mirrors the Partner Directory and records an audit row for rollback. Requires a claimed batch.
+   */
   async function execute(api,planned,report,opts){
-    opts=opts||{};var nowIso=new Date().toISOString(),today=planned.today,week=mondayOf(today);
-    var ctx=opts.ctx||{},ledger=ctx.ledger||[],openTasks=ctx.openTasks||[],directory=ctx.directory||[];
-    var result={moved:[],skipped:[],errors:[],tasksCreated:0,tasksExisting:0};
+    opts=opts||{};var nowIso=new Date().toISOString(),today=planned.today;
+    var result={moved:[],skipped:[],errors:[],tasksCreated:0,tasksExisting:0,merged:[],restored:[]};
     if(planned.blocked)throw new Error(planned.blocked);
-    result.merged=[];result.restored=[];
-    for(var qi=0;qi<(planned.restores||[]).length;qi++){
-      var q=planned.restores[qi];
+    if(!opts.batchId||typeof api.rpc!=="function")throw new Error("Transfers run only for a verified Power BI import batch. Nothing was changed.");
+    for(var i=0;i<planned.moves.length;i++){
+      var m=planned.moves[i];
+      var entry={v:2,category:"Reactivation",reason:"No qualifying business in "+DORMANT_DAYS+" days",previous_lp:m.lp,previous_rm:m.rm||"Unassigned",new_rm:"Amanda",reassigned_at:nowIso,
+        report_as_of:report.asOf||"",report_rows:planned.reportSize,in_report:!!m.inReport,last_business:m.lastBusiness||"",last_business_kind:m.lastBusinessWhat||"",days_since_business:m.daysSinceBusiness,
+        historical_level:m.level,closed_past_year:m.closed_past_year,total_leads:m.total_leads,latest_lead:m.latest_lead,latest_close:m.latest_close};
+      var task={agent_key:canonicalKey(m.name),activity_type:TASK_TYPE,tier:m.level||null,priority_score:m.score,work_date:m.task_date,week_start:mondayOf(m.task_date),
+        reason:"Reactivation · no qualifying business since "+(m.lastBusiness||"before the last 12 months")+" · previously "+m.lp+"'s"+(m.level?" ("+m.level+")":"")+". Have a real conversation; a voicemail or unanswered text is not reactivation."};
       try{
-        var rl=await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:q.name,agent_key:ledgerKey("restored",q.name),source:SOURCE,activity_type:"Restored to LP",status:"restored",
-          reason:JSON.stringify({v:1,category:"Director-approved restore",restored_lp:q.lp,previous_lp:"__REMOVED__",restored_at:nowIso}),tier:q.level||null,priority_score:0,work_date:today,week_start:week});
-        if(!Array.isArray(rl)||!rl.length)throw new Error("Restore history could not be verified");
-        var back=await api.patch("agent_assignments?agent_name=eq."+encodeURIComponent(q.name)+"&lp=eq.__REMOVED__",{lp:q.lp,updated_at:nowIso});
-        if(!Array.isArray(back)||back.length!==1){await api.patch("rm_work_queue?id=eq."+encodeURIComponent(rl[0].id),{status:"superseded"}).catch(function(){});result.skipped.push({name:q.name,why:"Changed by someone else during the run; not restored"});continue;}
-        // Un-archive the shared profile so the directory and trackers show the agent again.
-        await api.patch("agent_profiles?agent_name=eq."+encodeURIComponent(q.name),{relationship_status:"active"}).catch(function(e){result.errors.push({name:q.name,error:"Profile: "+e.message});});
-        for(var dq=0;dq<directory.length;dq++){var dr=directory[dq];if(canonicalKey(dr.name)===canonicalKey(q.name))
-          await api.patch("partner_directory?id=eq."+encodeURIComponent(dr.id),{archived:false,lp:q.lp}).catch(function(e){result.errors.push({name:q.name,error:"Directory: "+e.message});});}
-        result.restored.push({name:q.name,lp:q.lp});
-      }catch(e){result.errors.push({name:q.name,error:String(e&&e.message||e)});}
-    }
-    for(var di=0;di<(planned.duplicates||[]).length;di++){
-      var dup=planned.duplicates[di];
-      for(var ri=0;ri<dup.retire.length;ri++){
-        var r=dup.retire[ri];
-        try{
-          var lg=await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:r.agent_name,agent_key:ledgerKey("merged",r.agent_name),source:SOURCE,activity_type:"Duplicate merged",status:"merged",
-            reason:JSON.stringify({v:1,category:"Duplicate record",merged_into:dup.keep.agent_name,previous_lp:r.lp,previous_rm:r.rm||"Unassigned",merged_at:nowIso}),tier:r.level||null,priority_score:0,work_date:today,week_start:week});
-          if(!Array.isArray(lg)||!lg.length)throw new Error("Merge history could not be verified");
-          var gone=await api.patch("agent_assignments?agent_name=eq."+encodeURIComponent(r.agent_name)+"&lp=eq."+encodeURIComponent(r.lp),{lp:"__REMOVED__",updated_at:nowIso});
-          if(!Array.isArray(gone)||gone.length!==1){await api.patch("rm_work_queue?id=eq."+encodeURIComponent(lg[0].id),{status:"superseded"}).catch(function(){});result.skipped.push({name:r.agent_name,why:"Changed by someone else during the run; duplicate left as is"});continue;}
-          var keepKey=String(dup.keep.agent_name).trim().toLowerCase();
-          for(var dj=0;dj<directory.length;dj++){var dd=directory[dj];if(String(dd.name).trim().toLowerCase()===String(r.agent_name).trim().toLowerCase()&&!dd.archived&&String(dd.name).trim().toLowerCase()!==keepKey)
-            await api.patch("partner_directory?id=eq."+encodeURIComponent(dd.id),{archived:true}).catch(function(e){result.errors.push({name:r.agent_name,error:"Directory: "+e.message});});}
-          result.merged.push({name:r.agent_name,into:dup.keep.agent_name,previous_lp:r.lp});
-        }catch(e){result.errors.push({name:r.agent_name,error:String(e&&e.message||e)});}
+        var r=await api.rpc("rx_apply_transfer",{p_batch:opts.batchId,p_agent:m.name,p_expected_lp:m.lp,p_entry:entry,p_task:task});
+        if(r&&r.status==="applied"){
+          if(r.task_created)result.tasksCreated++;else result.tasksExisting++;
+          result.moved.push({name:m.name,previous_lp:m.lp,previous_rm:m.rm||"Unassigned",new_rm:"Amanda",route:"amanda",level:m.level,task_date:m.task_date,transfer_id:r.transfer_id});
+        }else result.skipped.push({name:m.name,why:(r&&r.reason)||"Not applied"});
+      }catch(e){
+        if(missingSafeguards(e)){result.errors.push({name:"(database)",error:SAFEGUARDS_MISSING});result.safeguardsMissing=true;break;}
+        result.errors.push({name:m.name,error:String(e&&e.message||e)});
       }
     }
-    for(var i=0;i<planned.moves.length;i++){
-      var m=planned.moves[i],key=canonicalKey(m.name);
-      try{
-        // 1) History first, so the previous LP/RM is never lost even if a later step fails.
-        var live=ledger.filter(function(r){return canonicalKey(r.agent_name)===key&&LIVE_LEDGER.indexOf(r.status)>=0;}),created=null;
-        if(!live.length){
-          var dir=m.route==="director",st=dir?"director":"reactivation";
-          var entry={v:1,category:dir?"Director strategic":"Reactivation",reason:REASON,previous_lp:m.lp,previous_rm:m.rm||"Unassigned",new_rm:m.newRm,strategic:m.strategic||"",archived:!!m.archived,reassigned_at:nowIso,
-            report_as_of:report.asOf||"",report_rows:planned.reportSize,historical_level:m.level,closed_past_year:m.closed_past_year,total_leads:m.total_leads,latest_lead:m.latest_lead,latest_close:m.latest_close};
-          var led=await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:m.name,agent_key:ledgerKey(st,m.name),source:SOURCE,activity_type:dir?"Director strategic":"Reactivation",status:st,
-            reason:JSON.stringify(entry),tier:m.level||null,priority_score:m.score,work_date:today,week_start:week});
-          if(!Array.isArray(led)||!led.length)throw new Error("Reactivation history could not be verified");
-          created=led[0];ledger.push(created);
-        }
-        // 2) Ownership change, conditional on the previous LP: a concurrent manual change (or another
-        //    browser running the same reconciliation) always wins and nothing is duplicated.
-        var changed=await api.patch("agent_assignments?agent_name=eq."+encodeURIComponent(m.name)+"&lp=eq."+encodeURIComponent(m.lp),{lp:"Unassigned",rm:m.newRm,updated_at:nowIso});
-        if(!Array.isArray(changed)||changed.length!==1){
-          if(created&&created.id!=null){await api.patch("rm_work_queue?id=eq."+encodeURIComponent(created.id)+"&status=eq."+created.status,{status:"superseded"}).catch(function(){});created.status="superseded";}
-          result.skipped.push({name:m.name,lp:m.lp,why:"Assignment changed by someone else during the run; left as is"});continue;
-        }
-        // 3) Outreach task for Amanda, once.
-        var hasTask=m.route==="director"||openTasks.some(function(t){return canonicalKey(t.agent_name)===key;});
-        if(!hasTask){
-          var task=await api.post("rm_work_queue",{owner:"Amanda",agent_name:m.name,agent_key:key,source:SOURCE,activity_type:TASK_TYPE,status:"open",
-            reason:"Reactivation · "+REASON+" · previously "+m.lp+"'s"+(m.level?" ("+m.level+")":"")+". Have a real conversation; a voicemail or unanswered text is not reactivation.",
-            tier:m.level||null,priority_score:m.score,work_date:m.task_date,week_start:mondayOf(m.task_date)});
-          if(!Array.isArray(task)||!task.length)throw new Error("Outreach task could not be verified");
-          openTasks.push(task[0]);result.tasksCreated++;
-        }else if(m.route!=="director")result.tasksExisting++;
-        // 4) Partner Directory mirror.
-        directory.filter(function(d){return canonicalKey(d.name)===key&&!d.archived&&d.lp===m.lp;}).forEach(function(d){d._update=true;});
-        for(var j=0;j<directory.length;j++){var d=directory[j];if(!d._update)continue;delete d._update;
-          await api.patch("partner_directory?id=eq."+encodeURIComponent(d.id)+"&lp=eq."+encodeURIComponent(m.lp),{lp:"Unassigned",rm:m.newRm}).catch(function(e){result.errors.push({name:m.name,error:"Directory: "+e.message});});}
-        result.moved.push({name:m.name,previous_lp:m.lp,previous_rm:m.rm||"Unassigned",new_rm:m.newRm,route:m.route,archived:!!m.archived,level:m.level,task_date:m.task_date});
-      }catch(e){result.errors.push({name:m.name,error:String(e&&e.message||e)});}
-    }
-    var runEntry={v:1,run_at:nowIso,named:planned.reportSize,as_of:report.asOf||"",source:report.source,stamp:report.stamp||"",lp_before:planned.before,lp_total_before:planned.lpTotal,
-      moved:result.moved.length,merged:(result.merged||[]).length,restored:(result.restored||[]).length,protected:planned.protected.length,uncertain:planned.uncertain.length,errors:result.errors.length,module:VERSION};
-    try{await api.post("rm_work_queue",{owner:LEDGER_OWNER,agent_name:"Power BI reconciliation run",agent_key:"__run__"+nowIso,source:SOURCE,activity_type:"Reconciliation Run",status:"run",reason:JSON.stringify(runEntry),work_date:today,week_start:week,priority_score:0});}
-    catch(e){result.errors.push({name:"(run log)",error:e.message});}
     return result;
   }
 
-  /* One call for both the upload hook and the manual Admin button. */
+  /*
+   * Single entry point. Without upload rows and a verified batch this is a preview only.
+   * opts: rows (upload rows), batchId (from registerBatch), dryRun, today, strategicCheck.
+   */
   async function reconcile(api,opts){
-    opts=opts||{};var ctx=await loadContext(api);
-    var report=opts.rows?reportFromRows(opts.rows,opts.today):reportFromProfiles(ctx.profiles);
-    var check=validateReport(report,lastRun(ctx),{today:opts.today||isoDay(new Date())});
-    var planned=plan(ctx,report,{today:opts.today,strategicCheck:opts.strategicCheck,allowLargeMove:opts.allowLargeMove});
+    opts=opts||{};var today=opts.today||isoDay(new Date());var ctx=await loadContext(api);
+    var report=opts.rows?reportFromRows(opts.rows,today):reportFromProfiles(ctx.profiles);
+    var check=validateReport(report,lastRun(ctx),{today:today});
+    var planned=plan(ctx,report,{today:today,strategicCheck:opts.strategicCheck,allowLargeMove:opts.allowLargeMove});
     var out={report:{size:report.index.size,asOf:report.asOf,source:report.source,stamp:report.stamp||""},check:check,plan:planned,result:null};
     if(!check.ok||opts.dryRun||planned.blocked)return out;
-    out.result=await execute(api,planned,report,{ctx:ctx});
+    if(report.source!=="upload"||!opts.batchId){out.previewOnly="Preview only: transfers run only after a verified Power BI upload.";return out;}
+    var claim;
+    try{claim=await api.rpc("rx_claim_batch",{p_batch:opts.batchId});}
+    catch(e){if(missingSafeguards(e)){out.previewOnly=SAFEGUARDS_MISSING;return out;}throw e;}
+    if(!claim||!claim.claimed){out.previewOnly="This Power BI report was already reconciled ("+((claim&&claim.status)||"unknown")+"); nothing to do.";return out;}
+    out.result=await execute(api,planned,report,{batchId:opts.batchId});
+    var summary={v:2,run_at:new Date().toISOString(),batch_id:opts.batchId,named:planned.reportSize,as_of:report.asOf||"",source:report.source,lp_before:planned.before,lp_total_before:planned.lpTotal,
+      moved:out.result.moved.length,skipped:out.result.skipped.length,active:planned.active.length,protected:planned.protected.length,review:planned.review.length,errors:out.result.errors.length,module:VERSION};
+    try{await api.rpc("rx_finish_batch",{p_batch:opts.batchId,p_summary:summary,p_run:{work_date:today,week_start:mondayOf(today)}});}
+    catch(e){out.result.errors.push({name:"(run log)",error:String(e&&e.message||e)});}
     var fresh=await pagedGet(api,"agent_assignments?select=agent_name,lp&order=agent_name.asc");
     var verified={};LPS.forEach(function(l){verified[l]=0;});fresh.forEach(function(a){if(LPS.indexOf(a.lp)>=0)verified[a.lp]++;});
     out.verifiedAfter=verified;out.verifiedTotal=LPS.reduce(function(s,l){return s+verified[l];},0);
     return out;
   }
 
-  /*
-   * Automatic mode for future uploads: when a newer Power BI population has been stamped than the
-   * last accepted run, reconcile it. The very first reconciliation is always run by a person from
-   * the Director Hub so the initial move is reviewed; every later complete upload runs by itself.
-   */
-  async function autoRunIfNew(api,opts){
-    opts=opts||{};
-    var runs=await api.get("rm_work_queue?select=reason,created_at&owner=eq."+encodeURIComponent(LEDGER_OWNER)+"&status=eq.run&order=created_at.desc&limit=5");
-    if(!Array.isArray(runs)||!runs.length)return {skipped:"No reviewed reconciliation yet; run the first one from the Director Hub."};
-    var prev=parseLedger(runs[0]);
-    if(Date.now()-Date.parse(runs[0].created_at||0)<2*60000)return {skipped:"A reconciliation just ran."};
-    var stampRows=await api.get("agent_profiles?select=powerbi_last_seen_at&powerbi_last_seen_at=not.is.null&order=powerbi_last_seen_at.desc&limit=1");
-    var stamp=Array.isArray(stampRows)&&stampRows[0]?stampRows[0].powerbi_last_seen_at:"";
-    if(!stamp||!prev.stamp||Date.parse(stamp)<=Date.parse(prev.stamp)+1000)return {skipped:"No new Power BI upload since the last reconciliation."};
-    // Let the upload finish stamping every row before reading the population.
-    if(Date.now()-Date.parse(stamp)<3*60000)return {skipped:"Power BI upload still settling; will check again."};
-    return reconcile(api,opts);
-  }
+  /* Retired: reconciliation no longer starts from timestamps and a waiting period. */
+  async function autoRunIfNew(){return {skipped:"Reconciliation now runs only after a verified Power BI upload in the LP tracker."};}
 
   /* RM-side helpers used by Amanda's dashboard. */
   function stageFor(entry,ledgerRow,acts,leads){
@@ -450,8 +451,9 @@
       .sort(function(a,b){return b.score-a.score||a.row.name.localeCompare(b.row.name);}).slice(0,n||5);
   }
 
-  return {VERSION:VERSION,LPS:LPS,OUTCOMES:OUTCOMES,outcomeFor:outcomeFor,addBusinessDays:addBusinessDays,lastOutcome:lastOutcome,priorityFor:priorityFor,dailyPriorities:dailyPriorities,editDistance:editDistance,SOURCE:SOURCE,LEDGER_OWNER:LEDGER_OWNER,REASON:REASON,TASK_TYPE:TASK_TYPE,
-    nameKey:nameKey,looseKey:looseKey,canonicalKey:canonicalKey,buildReportIndex:buildReportIndex,matchAgent:matchAgent,strategicReason:strategicReason,
+  return {VERSION:VERSION,LPS:LPS,OUTCOMES:OUTCOMES,outcomeFor:outcomeFor,addBusinessDays:addBusinessDays,lastOutcome:lastOutcome,priorityFor:priorityFor,dailyPriorities:dailyPriorities,editDistance:editDistance,SOURCE:SOURCE,LEDGER_OWNER:LEDGER_OWNER,REASON:REASON,TASK_TYPE:TASK_TYPE,DORMANT_DAYS:DORMANT_DAYS,
+    nameKey:nameKey,looseKey:looseKey,canonicalKey:canonicalKey,buildReportIndex:buildReportIndex,matchAgent:matchAgent,strategicReason:strategicReason,businessEvidence:businessEvidence,
     validateReport:validateReport,plan:plan,findDuplicates:findDuplicates,execute:execute,reconcile:reconcile,autoRunIfNew:autoRunIfNew,loadContext:loadContext,reportFromRows:reportFromRows,reportFromProfiles:reportFromProfiles,
+    batchChecksum:batchChecksum,registerBatch:registerBatch,
     parseLedger:parseLedger,stageFor:stageFor,outreachStrategy:outreachStrategy,priorityScore:priorityScore,businessDays:businessDays,mondayOf:mondayOf,isoDay:isoDay,lastRun:lastRun};
 });
