@@ -184,9 +184,11 @@ const nodes=new Map(),node=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',i
 const ctx={document:{getElementById:node,querySelectorAll:()=>[]},setTimeout:()=>0,console};
 vm.createContext(ctx);
 vm.runInContext(lpscBlock+'\n'+lpscTotals,ctx);
-const ui=vm.runInContext('({map:LPSC_METRICS_MAP,team:lpscTeamGoals()})',ctx);
+const ui=vm.runInContext('({map:LPSC_METRICS_MAP,team:lpscTeamGoals(),active:LPSC_TEAM_LPS})',ctx);
 const fallback=require('../core/core-logic.js');
-for(const lp of fallback.LPS){
+// Departed LPs stay in fallback.LPS for historical loan attribution but leave the active scorecard.
+assert.ok(!ui.active.includes('Jordan')&&!ui.map.Jordan,'Jordan must not be on the active scorecard');
+for(const lp of ui.active){
   assert.deepEqual(JSON.parse(JSON.stringify(ui.map[lp])),fallback.scorecardMetrics(lp));
 }
 assert.equal(ui.team.apps_1003,60);
