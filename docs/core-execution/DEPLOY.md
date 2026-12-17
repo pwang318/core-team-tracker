@@ -90,3 +90,28 @@ reschedules only calls that have not happened yet.
 * Database (only if needed): back up the `core_*` tables, then run
   `supabase/migrations/20261124_core_execution_rollback.sql`. It removes only
   `core_*` objects. Reverting the website alone is enough to hide the module.
+
+## Preapproved Buyers (2026-12-17)
+
+Outreach to Jordan's former preapproved buyers, reassigned to active LPs. Separate from Tuesday Updates
+and 30/60/90-day calls; no scorecard changes.
+
+| Area | Where |
+|---|---|
+| LP page: Preapproved Buyers tile near the top of Your Work, list with one-tap call outcomes | `core/preapproved-buyers.js`, hooks in `core/core-app.js` |
+| Completion rules shared by the browser and the tests | `core/preapproved-logic.js` |
+| Management: Production → Preapproved buyers (counts by LP, every count opens its buyers, filter by LP, assign unresolved buyers) | `core/preapproved-buyers.js` |
+| Weekly Data Hub → Preapproved Buyers upload (new / updated / unchanged / duplicate / unresolved summary) | `core/preapproved-buyers.js` |
+| Database (additive, `core_pab_*` only) | `supabase/migrations/20261217200000_core_preapproved_buyers.sql` |
+| Tests | `scripts/test-preapproved-logic.cjs`, `scripts/sql/test-preapproved-buyers.sql`, `scripts/test-preapproved-browser.cjs` |
+
+* Buyer data lives only in Supabase (`core_pab_buyers`, `core_pab_activity`, `core_pab_imports`): RLS on, no
+  policies, no table privileges for the browser key. Access only through `core_pab_api` / `core_pab_import`.
+* LPs see and record only their own buyers. The all-LP list, uploads and assignments need a manager passcode.
+* Outcomes: Spoke with buyer = successful contact. Left voicemail, No answer, Text/email sent = attempts that stay
+  open for follow-up. No longer looking, Working with another lender = closed (kept in history). New preapproval
+  sent is tracked separately. Every outcome, note, preapproval change and assignment is kept with LP name and time.
+* Uploads: the REASSIGNED TO column is the source of truth when it names an active LP. Blank, Jordan or unknown
+  names are never auto-assigned (management review). Blanks never erase stored details; uploads never change
+  outreach history, notes, follow-up dates or preapproval status. Buyers missing from a later file are kept.
+* With open LP access on, anyone with the tracker URL can open an LP's buyer list (same as LP call lists).

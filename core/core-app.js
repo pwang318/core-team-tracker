@@ -822,13 +822,16 @@
     ].filter(Boolean).join('');
     var shortcuts = '<section class="cx-card cx-lp-worklists" aria-labelledby="cx-lp-worklists-title"><div class="cx-lp-worklists-head"><div><h3 id="cx-lp-worklists-title">Your lists</h3><p class="cx-note">Open a tile to see your assigned calls and follow-ups.</p></div></div><nav aria-label="Your work" class="cx-tiles cx-lp-shortcuts">' + tiles + '</nav>' +
       (otherOpen ? '' : '<p class="cx-note" style="margin:10px 0 0">Face Time and RM / Director handoffs: <button type="button" class="cx-link" data-lp-jump="core-supporting">open</button></p>') + '<p class="cx-note" style="margin:10px 0 0">Financing reference: <button type="button" class="cx-link" data-preapproval-guide>Pre-Approval Optimization Guide</button></p></section>' + callList;
-    var panels = { 'core-lp-tuesday': tue, 'core-lp-postclosing': pc, 'core-lp-journey': journey, 'core-supporting': issues + corrections };
+    // Preapproved Buyers (core/preapproved-buyers.js): its own tile near the top and its own list; separate from these call lists.
+    var PAB = window.CorePAB, pabCard = PAB && !panel ? PAB.todayCard(lp) : '';
+    var panels = { 'core-lp-tuesday': tue, 'core-lp-postclosing': pc, 'core-lp-journey': journey, 'core-supporting': issues + corrections, 'core-lp-preapproved': PAB && panel === 'core-lp-preapproved' ? PAB.panelHtml(lp) : '' };
     var d = B.day;
     host.innerHTML = '<div class="cx-stack">' +
       '<div class="cx-head"><div><div class="cx-kicker">' + esc(new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: L.TZ })) + '</div><h2>' + esc(lp) + ' · Your Work</h2>' +
       '<div class="cx-sub">' + dailyCallActivityHtml(d, t0, loaded) + '</div></div>' + syncLine() + '</div>' +
-      (S.error ? '<div class="cx-err">' + esc(S.error) + '</div>' : '') + (panel ? '<button type="button" class="cx-btn" data-lp-back>← Back to Your Work</button>' + (panels[panel] || '') : shortcuts) + '</div>';
+      (S.error ? '<div class="cx-err">' + esc(S.error) + '</div>' : '') + (panel ? '<button type="button" class="cx-btn" data-lp-back>← Back to Your Work</button>' + (panels[panel] || '') : pabCard + shortcuts) + '</div>';
     bindAccess(host);
+    if (PAB) PAB.wireToday(host, lp, panel);
     var guide = $('[data-preapproval-guide]', host);
     if (guide) guide.addEventListener('click', function () {
       if (typeof window.ctOpenScripts !== 'function') return;
@@ -1518,7 +1521,7 @@
       bindAccess(host);
       return;
     }
-    var tabs = [['overview', 'Needs attention'], ['tuesday', 'Tuesday updates'], ['postclose', '30/60/90 calls'], ['coaching', 'Coaching']];
+    var tabs = [['overview', 'Needs attention'], ['tuesday', 'Tuesday updates'], ['postclose', '30/60/90 calls'], ['preapproved', 'Preapproved buyers'], ['coaching', 'Coaching']];
     var more = [['records', 'Call records'], ['data', 'Weekly imports'], ['scorecards', 'Scorecards'], ['production', 'Production metrics'], ['unassigned', 'Assign loans'], ['funding', 'Funding review'], ['coverage', 'Coverage'], ['corrections', 'Corrective actions']];
     var p = S.cmdPeriod;
     var toolsOpen = !!($('[data-command-tools]', host) || {}).open || more.some(function (tool) { return tool[0] === S.cmdTab; });
@@ -1547,6 +1550,7 @@
     var ex = $('[data-cx="export"]', host); if (ex) ex.addEventListener('click', function () { exportWorkbook(p); });
     wireCommandBody(host);
     if (S.cmdTab === 'postclose') wirePostclose(host);
+    if (S.cmdTab === 'preapproved' && window.CorePAB) window.CorePAB.wireCommand(host);
     if (S.cmdTab === 'production' && !S.ext) loadExternal();
   }
   function freshnessLine() {
@@ -1578,6 +1582,7 @@
     if (tab === 'overview') return overviewBody(range, period);
     if (tab === 'tuesday') return tuesdayWorklist();
     if (tab === 'postclose') return postcloseBody();
+    if (tab === 'preapproved') return window.CorePAB ? window.CorePAB.commandBody() : '<div class="cx-empty">Preapproved Buyers module not loaded.</div>';
     if (tab === 'records') return recordsBody();
     if (tab === 'scorecards') return scorecardsBody();
     if (tab === 'production') return productionBody(range, period);
@@ -2462,6 +2467,6 @@
       });
     });
   };
-  window.CoreApp = { open: openView, openTuesdayWorklist: openTuesdayWorklist, renderCoaching: renderCoaching, managerSignIn: managerSignIn, openImports: function () { S.cmdTab = 'data'; openView('core-command'); }, reload: loadAll, state: S, renderToday: renderToday, refreshBuilderTile: refreshBuilderTile, renderWeeklyActions: renderWeeklyActions, renderPortfolioChanges: renderPortfolioChanges, _rpc: function (fn, args) { return apiAct(fn, args); } };
+  window.CoreApp = { open: openView, openTuesdayWorklist: openTuesdayWorklist, renderCoaching: renderCoaching, managerSignIn: managerSignIn, openImports: function () { S.cmdTab = 'data'; openView('core-command'); }, reload: loadAll, state: S, renderToday: renderToday, refreshBuilderTile: refreshBuilderTile, renderWeeklyActions: renderWeeklyActions, renderPortfolioChanges: renderPortfolioChanges, renderCommand: renderCommand, toast: toast, _rpc: function (fn, args) { return apiAct(fn, args); } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

@@ -25,6 +25,8 @@ jobs:
         run: node scripts/test-shared-sync.cjs
       - name: Power BI reactivation reconciliation
         run: node scripts/test-powerbi-reactivation.cjs
+      - name: Preapproved Buyers rules
+        run: node scripts/test-preapproved-logic.cjs
 
   regression:
     runs-on: ubuntu-24.04
@@ -55,6 +57,8 @@ jobs:
         run: |
           createdb core_sql
           psql -X -d core_sql -v ON_ERROR_STOP=1 -f scripts/sql/test-core-execution.sql
+          createdb core_pab
+          psql -X -d core_pab -v ON_ERROR_STOP=1 -f scripts/sql/test-preapproved-buyers.sql
           createdb core_browser
           psql -X -d core_browser -v ON_ERROR_STOP=1 -f scripts/e2e/seed.sql
       - name: Install browser test dependencies
@@ -94,7 +98,7 @@ jobs:
         run: |
           node - <<'NODE'
           const fs=require('node:fs'),crypto=require('node:crypto');
-          const paths=['index.html','core/core-logic.js','core/core-app.js','core/core-app.css','ui/director-only-warnings.js'];
+          const paths=['index.html','core/core-logic.js','core/core-app.js','core/core-app.css','ui/director-only-warnings.js','core/preapproved-logic.js','core/preapproved-buyers.js'];
           const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
           (async()=>{
             for(let n=0;n<12;n++){
