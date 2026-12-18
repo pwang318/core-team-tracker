@@ -38,16 +38,30 @@
     for(const [re,rep] of RULES)out=out.replace(re,(...a)=>cap(a[0],typeof rep==='function'?rep(...a):a[0].replace(new RegExp(re.source,re.flags.replace('g','')),rep)));
     return out;
   }
+  /* Caveat / disclaimer sentences are dropped from what is displayed (stored text is unchanged). */
+  const DISCLAIMER=/have a real conversation|compliance review|need(?:s)? compliance|not proof|is not reactivation|never guess|no fake|not a real (?:zero|0)|nothing shown is a real|do not delete the (?:record|agent)|never deletes|not a weekly call|conversations? alone never|never by a conversation|does not verify retention|not a completed contact|is not a confirmed contact|not a separate commitment was closed|not proof of causation|leave blank unless|only what the realtor|shared voluntarily|without compliance/i;
+  function clean(s){
+    if(!s||!DISCLAIMER.test(s))return s;
+    const bits=String(s).split(/((?<=[.;!?])\s+|\s+·\s+)/); // keep separators
+    const segs=[];for(let i=0;i<bits.length;i+=2)segs.push({t:bits[i],sep:bits[i+1]||''});
+    const kept=segs.filter(x=>!DISCLAIMER.test(x.t));
+    if(kept.length===segs.length)return s;
+    let out=kept.map((x,i)=>x.t+(i<kept.length-1?x.sep:'')).join('').replace(/\s*;\s*$/,'.');
+    const opens=(out.match(/\(/g)||[]).length-(out.match(/\)/g)||[]).length;
+    if(opens>0)out=out.replace(/[;,.\s]*$/,'')+')'.repeat(opens)+'.';
+    return out.trim()?(/^\s/.test(s)?' ':'')+out.trim()+(/\s$/.test(s)?' ':''):'';
+  }
   const SKIP={SCRIPT:1,STYLE:1,TEXTAREA:1,INPUT:1,NOSCRIPT:1,CODE:1,PRE:1};
   const ATTRS=['title','placeholder','aria-label','data-label'];
   function fixNode(n){
-    if(n.nodeType===3){const p=n.parentNode;if(p&&!SKIP[p.nodeName]&&!(p.isContentEditable)){const v=relabel(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v;}return;}
+    if(n.nodeType===3){const p=n.parentNode;if(p&&!SKIP[p.nodeName]&&!(p.isContentEditable)){const v=clean(relabel(n.nodeValue));if(v!==n.nodeValue)n.nodeValue=v;}return;}
     if(n.nodeType!==1||SKIP[n.nodeName]&&n.nodeName!=='INPUT')return;
     for(const a of ATTRS){if(n.hasAttribute&&n.hasAttribute(a)){const v=n.getAttribute(a),r=relabel(v);if(r!==v)n.setAttribute(a,r);}}
     if(n.nodeName==='INPUT'&&/^(button|submit)$/i.test(n.type)){const r=relabel(n.value);if(r!==n.value)n.value=r;}
     if(SKIP[n.nodeName])return;
     const w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);let c;
-    while((c=w.nextNode())){if(c.nodeType===3)fixNode(c);else{for(const a of ATTRS){if(c.hasAttribute(a)){const v=c.getAttribute(a),r=relabel(v);if(r!==v)c.setAttribute(a,r);}}if(c.nodeName==='INPUT'&&/^(button|submit)$/i.test(c.type)){const r=relabel(c.value);if(r!==c.value)c.value=r;}}}
+    const texts=[];while((c=w.nextNode())){if(c.nodeType===3)texts.push(c);else{for(const a of ATTRS){if(c.hasAttribute(a)){const v=c.getAttribute(a),r=relabel(v);if(r!==v)c.setAttribute(a,r);}}if(c.nodeName==='INPUT'&&/^(button|submit)$/i.test(c.type)){const r=relabel(c.value);if(r!==c.value)c.value=r;}}}
+    texts.forEach(fixNode);
   }
   function start(){
     if(typeof document==='undefined'||!document.body)return;
@@ -59,7 +73,7 @@
       if(!timer)timer=(root.requestAnimationFrame||setTimeout)(flush);})
       .observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:ATTRS});
   }
-  root.RMLanguage2027=Object.freeze({relabel,RULES});
+  root.RMLanguage2027=Object.freeze({relabel,clean,RULES,DISCLAIMER});
   if(typeof module!=='undefined'&&module.exports)module.exports=root.RMLanguage2027;
   else if(typeof document!=='undefined'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();}
 })(typeof globalThis==='object'?globalThis:window);
