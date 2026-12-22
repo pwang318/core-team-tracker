@@ -1,0 +1,11 @@
+const assert=require('assert'),V=require('../core/velocify-upload.js');
+assert.equal(V.stamp('12/9/2026 3:40:02 PM'),'2026-12-09T15:40:02');assert.equal(V.stamp('1/7/2026 12:00:00 AM'),'2026-01-07T00:00:00');
+assert.equal(V.stamp('1/7/2026 12:05:00 PM'),'2026-01-07T12:05:00');assert.equal(V.stamp(46365.5),'2026-12-09T12:00:00','Excel date number');assert.equal(V.stamp('soon'),'');assert.equal(V.stamp('13/40/2026'),'');
+const H='Date Added,Date Modified,First Name,Last Name,Referral Partner Name,User,Status,Lead Source,Last Action Date,Last Action Note\n';
+const p=V.parse(V.csv('\ufeff'+H+'12/9/2026 11:40:02 PM,12/17/2026 2:24:41 PM,Sam,,Pat Example,"Dill, Gavin",Started,Realtor Referral,12/11/2026 3:38:38 PM,"Left ""VM"", will\ncall"\nbad,,A,B,C,D,E,F,,\n'),'Leads_20261222_132150.csv');
+assert.equal(p.rows.length,1);assert.equal(p.badDates,1);assert.equal(p.through,'2026-12-22','date in the file name');
+assert.deepEqual(p.rows[0],{day:'2026-12-09',modified:'2026-12-17T14:24:41',partner:'Pat Example',buyer:'Sam',lp:'Dill, Gavin',status:'Started',source:'Realtor Referral',note:'Left "VM", will call',action_day:'2026-12-11'});
+assert.equal(V.parse(V.csv(H+'12/9/2026,12/17/2026,Sam,,Pat,G,S,R,,\n'),'leads.csv').through,'2026-12-17','newest change when the name has no date');
+assert.equal(V.parse([['Report title'],...V.csv(H+'12/9/2026,,Sam,,Pat,G,S,R,,\n')],'').rows.length,1,'title row above the header');
+assert.throws(()=>V.parse([['Name','Phone'],['a','b']],'x.csv'),/doesn’t look like/);
+console.log('PASS Velocify upload reader');
