@@ -198,6 +198,7 @@ const taskId = async (loan, type) => (await db('select id from core_tasks where 
       await pm.locator('#view-core-command [data-command-tools] summary').click();
       await pm.click('#view-core-command [data-cx="mgr-on"]');
       await pm.waitForFunction(() => CoreApp.state.tier === 'manager' && CoreApp.state.loadedAt);
+      await pm.waitForFunction(() => /Manager actions on/.test(document.querySelector('#view-core-command').textContent));
       assert.match(await pm.textContent('#view-core-command'), /Manager actions on/);
     });
     await step('Wrong workbook is rejected before import', async () => {
@@ -456,7 +457,7 @@ const taskId = async (loan, type) => (await db('select id from core_tasks where 
 
   // ------------------------------------------------------------ regression vs. the current production file
   if (BASELINE && (!ONLY || ONLY === 'regression')) {
-    const routes = ['snapshot', 'portfolio', 'facetime', 'leads', 'lp-conversion', 'partner-growth', 'agent-health', 'co-marketing', 'file-integrity', 'income', 'data-hub', 'standard', 'admin'];
+    const routes = ['snapshot', 'portfolio', 'facetime', 'agent-health', 'co-marketing', 'file-integrity', 'income', 'data-hub', 'standard', 'admin'];
     async function runRoutes(url) {
       const ctx = await browser.newContext({ ...ctxOpts, viewport: { width: 1366, height: 900 } }); await wire(ctx);
       const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.dismiss());
@@ -481,7 +482,7 @@ const taskId = async (loan, type) => (await db('select id from core_tasks where 
     const after = await runRoutes(base + '/index.html');
     fs.writeFileSync(path.join(OUT, 'regression.json'), JSON.stringify({ before, after }, null, 1));
     await step('Regression: existing destinations, LP pages and scorecard entry points still open', async () => {
-      const mergedViews = { 'lp-conversion': 'view-leads', 'partner-growth': 'view-leads', income: 'view-file-integrity' };
+      const mergedViews = { income: 'view-file-integrity' };
       // Every destination still opens where it did. Scorecard field counts changed with the 2027 scorecard,
       // so scorecards are checked for editable fields rather than an exact count; departed LPs are excluded.
       const shape = out => Object.fromEntries(Object.entries(out).filter(([k]) => !L.DEPARTED_LPS.some(lp => k === 'sc-' + lp)).map(([k, v]) => [k, /^sc-/.test(k) ? { view: v.view, edit: v.edit, inputs: v.inputs > 0 } : v]));

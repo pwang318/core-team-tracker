@@ -22,6 +22,8 @@ insert into public.lp_scorecards(person, week_key, data) values
  ('Gavin', to_char(date_trunc('week', (now() at time zone 'America/New_York'))::date - 7, 'YYYY-MM-DD'), '{"referred_leads_Mon":10,"apps_1003_Tue":8,"pre_approvals_Wed":3,"contracts_Thu":2}')
 on conflict do nothing;
 create table if not exists public.powerbi_import_log(id serial primary key, imported_at timestamptz default now(), source_app text, rows_processed int, errors jsonb);
+create or replace view public.velocify_coverage as select current_date data_through, (date_trunc('month', current_date) - interval '1 month')::date last_full_month, null::timestamptz last_upload_at;
+grant select on public.velocify_coverage to anon, authenticated;
 grant select on public.agent_profiles, public.velocify_leads, public.powerbi_import_log to anon, authenticated;
 with receipt as (
   insert into public.powerbi_import_log(source_app, rows_processed, errors)

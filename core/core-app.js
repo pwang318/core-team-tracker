@@ -259,19 +259,19 @@
       var bar = document.createElement('div'); bar.className = 'cx'; bar.setAttribute('data-pm-merged', '1');
       bar.innerHTML = '<div class="cx-stack" style="margin:6px 0 10px"><h2 style="margin:0">Production Command</h2><div class="cx-tabs" role="tablist">' +
         '<button type="button" class="cx-tab" data-pm-go="overview">Early warnings</button><button type="button" class="cx-tab" data-pm-go="tuesday">Tuesday worklist</button>' +
-        '<button type="button" class="cx-tab on" aria-selected="true">LP coaching &amp; leads</button></div></div>';
+        '<button type="button" class="cx-tab on" aria-selected="true">LP coaching</button></div></div>';
       pmView.insertBefore(bar, pmView.firstChild);
       $all('[data-pm-go]', bar).forEach(function (b) { b.addEventListener('click', function () { S.cmdTab = b.dataset.pmGo; openView('core-command'); }); });
-      var h1 = pmView.querySelector('.ct-page-head h1'); if (h1) h1.textContent = 'LP coaching & leads';
+      var h1 = pmView.querySelector('.ct-page-head h1'); if (h1) h1.textContent = 'LP coaching';
       var eb = pmView.querySelector('.ct-page-head .ct-eyebrow'); if (eb) eb.textContent = 'PRODUCTION COMMAND';
-      var sub = pmView.querySelector('.ct-page-head .ct-page-sub'); if (sub) sub.textContent = 'Coaching cards, overdue Velocify leads, new-build check-ins and scorecards for each LP.';
+      var sub = pmView.querySelector('.ct-page-head .ct-page-sub'); if (sub) sub.textContent = 'Coaching cards, new-build check-ins and scorecards for each LP.';
       var live = pmView.querySelector('.ct-page-head button[onclick*="openTuesdayWorklist"]'); if (live) live.style.display = 'none';
       // Old Tuesday-plan reports (pre-tracker snapshot records) are retired from view; the live
-      // early warnings and coaching cards replace them. Lead and new-build exceptions stay.
+      // early warnings and coaching cards replace them. New-build exceptions stay.
       var legacy = $('#pm-dashboard', pmView); legacy = legacy && legacy.closest('details'); if (legacy) legacy.style.display = 'none';
       var exc = $('#pm-current-exceptions', pmView); exc = exc && exc.closest('details');
-      if (exc) { exc.open = true; var es = exc.querySelector('summary b'); if (es) es.textContent = 'Overdue Velocify leads and new-build work'; }
-      $all('.ct-page-head ~ div', pmView).forEach(function (d) { if (/Coaching suggestions use current tracker records/.test(d.textContent)) { var sp = d.querySelector('span'); if (sp) sp.textContent = 'Coaching uses live tracker, scorecard and Velocify data.'; } });
+      if (exc) { exc.open = true; var es = exc.querySelector('summary b'); if (es) es.textContent = 'New-build work'; }
+      $all('.ct-page-head ~ div', pmView).forEach(function (d) { if (/Coaching suggestions use current tracker records/.test(d.textContent)) { var sp = d.querySelector('span'); if (sp) sp.textContent = 'Coaching uses live tracker and scorecard data.'; } });
     }
     var lpSec = sections.find(function (s) { return /LOAN PARTNERS/.test(label(s)); });
     if (lpSec && !$('[data-dot-legend]', lpSec)) {
@@ -599,7 +599,7 @@
     var closing = b['tue-remaining'].filter(function (t) { var l = S.loans[t.loan_number]; return l && l.est_closing_date && l.est_closing_date <= closeBy; });
     var overdue = b['tue-overdue'].concat(b['pc-overdue'].filter(function (t) { return b['tue-overdue'].indexOf(t) < 0; }));
     var conv = st.tue ? st.tue.conversations.length : 0, asked = st.tue ? st.tue.asked.length : 0, askPct = conv ? Math.round(100 * asked / conv) : null;
-    var dupes = st.dupes || [], stale = w.leads.filter(function (x) { return x.lp === lp && !x.task; }), quiet = w.quiet.filter(function (x) { return x.lp === lp; });
+    var dupes = st.dupes || [], quiet = w.quiet.filter(function (x) { return x.lp === lp; });
     var row = scorecardFor(lp, wk), sc = row ? L.scorecardSummary(lp, row.data, liveMetrics(lp)) : null;
     var expected = Math.min(100, Math.max(0, (dow === 0 ? 5 : dow === 6 ? 5 : dow) * 20));
     var items = [];
@@ -609,7 +609,6 @@
     push(3, overdue.length, overdue.length + ' overdue call' + (overdue.length === 1 ? '' : 's'), 'What is blocking these? Do you need coverage for part of the list?', overdue);
     push(2, dupes.length, dupes.length + ' set' + (dupes.length === 1 ? '' : 's') + ' of identical notes on different borrowers', 'Let\'s look at these notes together. Each one should describe that borrower\'s actual call.', [].concat.apply([], dupes));
     if (askPct !== null && conv >= 3 && askPct < 80) push(2, 1, 'Referral question asked on ' + askPct + '% of live calls', 'Let\'s role-play the 7-day CCR question so it feels natural at the end of every call.');
-    push(2, stale.length, stale.length + ' Velocify lead' + (stale.length === 1 ? '' : 's') + ' with no activity for 5+ days', 'Which of these leads can you reach today? The referral partner is waiting to hear.');
     push(1, quiet.length, quiet.length + ' borrower' + (quiet.length === 1 ? '' : 's') + ' gone quiet', 'Try a different time of day and text first to set up the call.', quiet.map(function (q) { return q.task; }).filter(Boolean));
     if (S.scorecards && S.scorecards.ok && !row && dow !== 1) push(1, 1, 'Scorecard not entered this week', 'Take two minutes now to enter this week\'s scorecard.');
     else if (sc && sc.pct !== null && dow >= 3 && dow <= 5 && sc.pct < expected * 0.6) push(1, 1, 'Scorecard at ' + sc.pct + '% of the weekly goal', 'Which goal is furthest behind? Pick one action today that moves it.');
@@ -620,8 +619,7 @@
       ['Tuesday this week', hasImport('pipeline') ? b['tue-completed'].length + ' / ' + b['tue-assigned'].length + (b['tue-assigned'].length ? ' · ' + pctOf(b['tue-completed'].length, b['tue-assigned'].length) + '%' : '') : '—'],
       ['Referral question asked', askPct === null ? 'No live calls yet' : askPct + '% of live calls'],
       ['Overdue calls', String(overdue.length)],
-      ['Scorecard', !S.scorecards || !S.scorecards.ok ? 'Unavailable' : !row ? 'Not entered' : sc.total + ' / ' + sc.goal + ' · ' + sc.pct + '%'],
-      ['Stale leads', S.staleLeads && S.staleLeads.ok ? String(stale.length) : '—']
+      ['Scorecard', !S.scorecards || !S.scorecards.ok ? 'Unavailable' : !row ? 'Not entered' : sc.total + ' / ' + sc.goal + ' · ' + sc.pct + '%']
     ].filter(function (m) { return !lp1 || (m[0] !== 'Tuesday this week' && m[0] !== 'Referral question asked'); });
     var note = items.length ? 'Hi ' + lp + ', quick coaching check-in: ' + items.slice(0, 3).map(function (i) { return i.focus.charAt(0).toLowerCase() + i.focus.slice(1); }).join('; ') + '. ' + items[0].prompt + ' Let me know how I can help.' :
       'Hi ' + lp + ', nice work this week. Your calls and notes are current. Keep it up!';
@@ -635,7 +633,6 @@
         S.loading || activeKey() ? 'Loading live coaching…' : 'Live coaching is unavailable in this view.') + '</div>';
       return;
     }
-    if (!S.staleLeads && !S._staleLoading) loadStaleLeads();
     if (!S.scorecards) loadScorecards().then(renderCoaching);
     var w = earlyWarnings(), stats = teamStats(periodRange('week'));
     var cards = LPS.map(function (lp) { return coachingFor(lp, w, stats); })
@@ -1327,29 +1324,6 @@
   }
   // Same rule as the Production Manager overdue-lead export: added in the last 60 days,
   // no recorded action for 5+ days, and not yet applied, nurtured, scheduled or closed out.
-  function isStaleLead(r) {
-    var s = String(r && r.status || '').toLowerCase().replace(/\s+/g, ' ').trim();
-    var applied = false;
-    try { applied = typeof window.ctIsLeadAppConverted === 'function' && window.ctIsLeadAppConverted(r); } catch (e) {}
-    applied = applied || /started|application|approval|pre.?approval|processing|underwriting|submitt|clear to close|ctc|closing|fund|closed/.test(s);
-    var attempt = s.match(/\bcontact\s*attempt\s*(\d+)\b/), outreachDone = false;
-    try { outreachDone = typeof window.ctInitialOutreachComplete === 'function' && window.ctInitialOutreachComplete(r); } catch (e) {}
-    if (applied || outreachDone || (attempt && Number(attempt[1]) >= 5) ||
-      /nurture|\bscheduled\b|withdrawn|dead|lost|do not contact|duplicate|invalid|not interested|bad lead|fake data/.test(s)) return false;
-    var added = L.toIsoDate(r.date_added), last = L.toIsoDate(r.last_action_date || r.last_update);
-    if (!added || !last || !leadLp(r)) return false;
-    var t0 = today();
-    return L.daysBetween(added, t0) <= 60 && L.daysBetween(last, t0) >= 5;
-  }
-  function loadStaleLeads(force) {
-    if (!force && S.staleLeads && Date.now() - S.staleLeads.at < 5 * 60000) return Promise.resolve(S.staleLeads);
-    if (S._staleLoading) return S._staleLoading;
-    S._staleLoading = anonGet('velocify_leads?select=*&date_added=gte.' + L.addDays(today(), -60) + '&order=date_added.desc&limit=5000')
-      .then(function (rows) { S.staleLeads = { at: Date.now(), ok: Array.isArray(rows), rows: (rows || []).filter(isStaleLead) }; })
-      .catch(function () { S.staleLeads = { at: Date.now(), ok: false, rows: [] }; })
-      .then(function () { S._staleLoading = null; renderAll(); return S.staleLeads; });
-    return S._staleLoading;
-  }
   function firstName(name) { var n = String(name || '').trim(); if (n.indexOf(',') > 0) n = n.split(',')[1].trim() + ' ' + n.split(',')[0].trim(); return n || 'the borrower'; }
   function earlyWarnings() {
     var t0 = today(), wk = L.weekMonday(t0), soon = L.addDays(t0, 7), dow = new Date(t0 + 'T12:00:00').getDay();
@@ -1412,14 +1386,7 @@
         why: reasons.join(' · '),
         note: 'Hi ' + r.lp + ', quick check-in from the tracker: ' + reasons.join(', ') + '. Can you get these cleared today? Let me know if you need coverage or help.' });
     });
-    // 4. Leads and buyer agents going cold.
-    if (S.staleLeads && S.staleLeads.ok) S.staleLeads.rows.forEach(function (r) {
-      var lp = leadLp(r), last = L.toIsoDate(r.last_action_date || r.last_update), idle = L.daysBetween(last, t0);
-      var buyer = r.buyer_name || r.borrower_name || r.customer_name || 'Buyer name unavailable', partner = r.referral_partner_name || '';
-      out.leads.push({ sev: 1, sort: String(999 - idle).padStart(3, '0'), lp: lp, who: buyer, lead: true,
-        why: 'Velocify lead · no activity for ' + idle + ' days' + (partner ? ' · referred by ' + partner : '') + ' · ' + (r.status || 'status not recorded'),
-        note: 'Hi ' + lp + ', ' + buyer + (partner ? ' (referred by ' + partner + ')' : '') + ' has had no Velocify activity for ' + idle + ' days. Can you reach out today and update the status? The referral partner will be waiting to hear.' });
-    });
+    // 4. Buyer agents waiting on an update.
     L.currentTuesdayWork(S.tasks, t0).forEach(function (t) {
       var loan = S.loans[t.loan_number] || {};
       if (t.task_type !== 'tuesday' || t.status === 'completed' || t.status === 'cancelled' || L.workDueDate(t) > t0) return;
@@ -1437,7 +1404,7 @@
     ['closing', 'Closing risks', 'Confirm the closing plan, contact the buyer and escalate blockers today.', 'var(--cx-bad, #B84A42)'],
     ['quiet', 'Unreached buyers', 'Call at a different time. If unanswered, leave a voicemail and send a text; retry daily.', '#C98A14'],
     ['behind', 'Overdue team work', 'Clear overdue calls first and arrange coverage if needed.', '#7A5AC8'],
-    ['leads', 'Stalled leads and agent updates', 'Contact the buyer or agent, record the outcome and schedule the next step.', '#1E83A8']
+    ['leads', 'Buyer agent updates', 'Contact the agent, record the outcome and schedule the next step.', '#1E83A8']
   ];
   function warningsHtml(w, limit) {
     if (!w.ready) return '<div class="cx-empty">Early warnings need the current pipeline report. Check Tools and reporting.</div>';
@@ -1450,7 +1417,6 @@
         var n = w[g[0]].length;
         return '<button type="button" class="cx-btn sm" data-warn-jump="' + g[0] + '"' + (n ? '' : ' disabled') + ' style="border-color:' + (n ? g[3] : '#cfdbe3') + ';color:' + (n ? g[3] : '#6d8190') + '"><b>' + n + '</b>&nbsp;' + esc(g[1]) + '</button>';
       }).join('') + '</div>' +
-      (S.staleLeads && !S.staleLeads.ok ? '<p class="cx-note" style="margin-top:8px">Velocify leads could not be read, so stale leads are not shown.</p>' : !S.staleLeads ? '<p class="cx-note" style="margin-top:8px">Checking Velocify for stale leads…</p>' : '') +
       '<p class="cx-note" style="margin-top:8px">Each item has a ready-to-send note. Click <b>Copy note</b> and paste it to the LP in Teams.</p></div>';
     S._warn = {};
     var groups = WARN_GROUPS.map(function (g) {
@@ -1513,7 +1479,6 @@
   }
   function renderCommand() {
     var host = $('#view-core-command'); if (!host) return;
-    if (!S.staleLeads && !S._staleLoading) loadStaleLeads();
     if (!activeKey() || !S.tier) {
       host.innerHTML = '<div class="cx-stack"><h2>Production Command</h2><div class="cx-empty">' +
         (activeKey() ? (S.loading ? 'Loading team data…' : 'Could not load team data. <button type="button" class="cx-btn" data-cx="refresh">Retry</button>') + '</div>' :
@@ -1777,8 +1742,6 @@
   function fundedIn(range) { return Object.keys(S.loans).map(function (k) { return S.loans[k]; }).filter(function (l) { return l.funding_verified && L.inRange(l.closed_date, range); }); }
   function productionBody(range, period) {
     var t0 = today(), y = +t0.slice(0, 4), q = L.quarterOf(t0);
-    var ext = S.ext, vel = ext && ext.leadsAll ? ext.leadsAll.filter(function (l) { return L.inRange(L.toIsoDate(l.date_added), range); }) : null;
-    var f = vel ? L.velocifyFunnel(vel) : null, rf = vel ? L.velocifyFunnel(L.velocifySources(vel).relationship) : null;
     var active = Object.keys(S.loans).map(function (k) { return S.loans[k]; }).filter(function (l) { return l.pipeline_status === 'active'; });
     var funded = fundedIn(range), qr = L.quarterRange(y, q), qFunded = fundedIn(qr);
     var target = y === L.PLAN.year ? L.PLAN.fundings.quarters[q] : null, pace = target ? L.pace(qFunded.length, target, qr, t0) : null;
@@ -1787,23 +1750,12 @@
     S._rec['prod-active'] = { title: 'Active pipeline loans', loans: active };
     S._rec['prod-funded'] = { title: 'Funded loans · ' + PERIODS[period], loans: funded };
     S._rec['prod-follow'] = { title: 'Client follow-ups due', tasks: followups };
-    var cv = function (label, val, tgt) { return '<tr><td>' + label + '</td><td class="cx-num">' + (val === null || val === undefined ? '<span class="cx-muted">Data unavailable</span>' : val + '%') + '</td><td class="cx-num">' + tgt + '</td></tr>'; };
-    var bottleneck = null;
-    if (f) [['Recorded relationship lead to application', rf ? rf.leadToApp : null, 80], ['Application to preapproval', f.appToPre, 55], ['Preapproval to contract', f.preToContract, 65], ['Contract to funded', f.contractToFunded, 75]].forEach(function (s) { if (s[1] !== null && (!bottleneck || (s[2] - s[1]) > (bottleneck[2] - bottleneck[1]))) bottleneck = s; });
-    var velTile = function (label, val, foot) { return '<div class="cx-tile' + (val === null ? ' is-na' : '') + '" style="cursor:default"><span class="t-label">' + esc(label) + '</span><span class="t-val">' + (val === null ? 'Data unavailable' : val) + '</span><span class="t-foot">' + foot + '</span></div>'; };
-    return '<div class="cx-stack"><div class="cx-card"><div class="cx-head"><h3>Production · ' + esc(PERIODS[period]) + '</h3><span class="cx-note">Coaching context: Velocify current-status cohort. Official operating-stage conversion requires dated Encompass events. Funded: Encompass Funded Units.</span></div>' +
-      (!ext ? '<div class="cx-empty" style="margin-top:12px">Loading Velocify…</div>' : '') +
+    return '<div class="cx-stack"><div class="cx-card"><div class="cx-head"><h3>Production · ' + esc(PERIODS[period]) + '</h3><span class="cx-note">Funded: Encompass Funded Units.</span></div>' +
       '<div class="cx-tiles" style="margin-top:12px">' +
-      velTile('Leads received', f ? f.leads : null, 'Unique Velocify leads') + velTile('Applications started', f ? f.apps : null, f && f.leadToApp !== null ? f.leadToApp + '% of leads' : '') +
-      velTile('Preapprovals', f ? f.pre : null, f && f.appToPre !== null ? f.appToPre + '% of applications' : '') + velTile('Active shopping', f ? f.shopping : null, 'Preapproved, no contract yet') +
-      velTile('Contracts', f ? f.contracts : null, f && f.preToContract !== null ? f.preToContract + '% of preapprovals' : '') +
       tileHtml('rec:prod-funded', 'Funded loans', hasFunded ? String(funded.length) : 'Data unavailable', target ? 'Q' + q + ' ' + qFunded.length + ' of ' + target + (pace.status === 'behind' ? ' · need ' + pace.requiredPerWeek + '/wk' : '') : 'Funded Units report', hasFunded ? '' : 'is-na') +
       tileHtml('rec:prod-active', 'Active pipeline', String(active.length), 'From the pipeline report') +
       tileHtml('rec:prod-follow', 'Client follow-ups due', String(followups.length), 'Next actions due from finished calls') +
-      '</div><div class="cx-split" style="margin-top:14px"><div><table class="cx-t"><thead><tr><th>Conversion</th><th class="cx-num">Actual</th><th class="cx-num">Plan</th></tr></thead><tbody>' +
-      cv('Recorded relationship lead to application', rf ? rf.leadToApp : null, '80%+') + cv('Application to preapproval', f ? f.appToPre : null, '55%') + cv('Preapproval to contract', f ? f.preToContract : null, '65% (Q1 60%)') + cv('Contract to funded', f ? f.contractToFunded : null, '75%') +
-      '</tbody></table></div><div class="cx-small"><b>Cohort coaching signal</b><br>' + (bottleneck ? esc(bottleneck[0]) + ' is furthest below the coaching benchmark: ' + bottleneck[1] + '% against ' + bottleneck[2] + '%.' : 'Not enough Velocify data in this period.') +
-      '<p class="cx-note">Cohort rates use each lead\'s current status, so recent leads have not had time to fund. They are actual ratios, not projections.</p></div></div></div>' + referralCard(range) + '</div>';
+      '</div></div>' + referralCard(range) + '</div>';
   }
   function referralCard(range) {
     var t0 = today(), c = L.referralMetrics(S.tasks, ['tuesday', 'contract', 'preclose'], range, t0), p = L.referralMetrics(S.tasks, ['pc30', 'pc60', 'pc90'], range, t0);
@@ -2120,17 +2072,6 @@
   }
 
   // ================================================================ Daniel: 2027 plan
-  function loadVelocifyCohort(since) {
-    var query = 'velocify_leads?select=lead_key,date_added,status,lead_source&date_added=gte.' + since + '&order=lead_key.asc&limit=1000';
-    var rows = [];
-    function page(offset) {
-      return anonGet(query + '&offset=' + offset).then(function (batch) {
-        rows = rows.concat(batch);
-        return batch.length === 1000 ? page(offset + batch.length) : rows;
-      });
-    }
-    return page(0);
-  }
   function loadPlanProfiles() {
     var rows=[],query='agent_profiles?select=agent_name,display_name,closes_past_year,latest_lead_date,latest_close_date,relationship_status,relationship_type,do_not_contact,powerbi_last_seen_at&order=agent_name.asc&limit=1000';
     function page(offset){return anonGet(query+'&offset='+offset).then(function(batch){if(!Array.isArray(batch))throw Error('Partner profiles unavailable');rows=rows.concat(batch);return batch.length===1000?page(offset+batch.length):rows;});}
@@ -2139,13 +2080,10 @@
   function loadExternal() {
     if (S.ext && Date.now() - S.ext.at < 5 * 60000) return Promise.resolve(S.ext);
     if (S._extLoading) return S._extLoading;
-    var y0 = +today().slice(0, 4);
     S._extLoading = Promise.all([
       loadPlanProfiles().catch(function () { return null; }),
-      loadVelocifyCohort([Math.min(y0, L.PLAN.year) + '-01-01', L.addDays(today(), -29)].sort()[0]).catch(function () { return null; }),
-      anonGet('powerbi_import_log?select=imported_at&order=imported_at.desc&limit=1').catch(function () { return null; }),
-      anonGet('velocify_leads?select=created_at&order=created_at.desc&limit=1').catch(function () { return null; })
-    ]).then(function (r) { S.ext = { at: Date.now(), profiles: r[0], leadsAll: r[1], pbi: r[2] && r[2][0], vel: r[3] && r[3][0] }; S._extLoading = null; renderAll(); return S.ext; });
+      anonGet('powerbi_import_log?select=imported_at&order=imported_at.desc&limit=1').catch(function () { return null; })
+    ]).then(function (r) { S.ext = { at: Date.now(), profiles: r[0], pbi: r[1] && r[1][0] }; S._extLoading = null; renderAll(); return S.ext; });
     return S._extLoading;
   }
   function planTile(label, value, foot, cls, rec) {
@@ -2241,7 +2179,6 @@
   // Daniel's first question: are we on track? One verdict, then the top three risks with owners.
   function planVerdict(c) {
     var P = L.PLAN, t0 = c.t0, w = c.signed ? earlyWarnings() : { ready: false, closing: [], quiet: [], behind: [], leads: [] };
-    if (!S.staleLeads && !S._staleLoading) loadStaleLeads();
     var status = 'unknown', headline = '', detail = '';
     var weekly = function (n, days) { return Math.round(10 * n / (days / 7)) / 10; };
     var funded90 = c.signed && hasImport('funded_units') ? fundedIn({ start: L.addDays(t0, -89), end: t0 }).length : null;
@@ -2313,16 +2250,6 @@
     var fundTarget = per === 'year' ? P.fundings.annual : per === 'quarter' ? P.fundings.quarters[curQ] : Math.round(P.fundings.quarters[curQ] / 3);
     var funded = signed && hasImport('funded_units') ? fundedIn(range) : null;
     var fp = L.pace(funded ? funded.length : null, fundTarget, range, t0);
-    var vel = S.ext && S.ext.leadsAll ? S.ext.leadsAll.filter(function (l) { return L.inRange(L.toIsoDate(l.date_added), range); }) : null;
-    var fun = vel ? L.velocifyFunnel(vel) : null;
-    var sources = vel ? L.velocifySources(vel) : null;
-    var relationshipFunnel = sources ? L.velocifyFunnel(sources.relationship) : null;
-    var recentStart = L.addDays(t0, -29);
-    var recentLeads = S.ext && S.ext.leadsAll ? S.ext.leadsAll.filter(function (lead) {
-      return L.inRange(L.toIsoDate(lead.date_added), { start: recentStart, end: t0 });
-    }) : null;
-    var baseline = recentLeads && recentLeads.length ? L.velocifySources(recentLeads) : null;
-    var leadTarget = per === 'year' ? P.relationshipLeads : per === 'quarter' ? (curQ === 1 ? P.q1.leads : Math.round(P.relationshipLeads / 4)) : Math.round(P.relationshipLeads / 12);
     var startTarget = per === 'year' ? P.fileStarts : per === 'quarter' ? (curQ === 1 ? P.q1.starts : Math.round(P.fileStarts / 4)) : Math.round(P.fileStarts / 12);
     var ccr = signed ? L.referralMetrics(S.tasks, ['tuesday', 'contract', 'preclose'], range, asOf) : null;
     var pcr = signed ? L.referralMetrics(S.tasks, ['pc30', 'pc60', 'pc90'], range, asOf) : null;
@@ -2341,35 +2268,26 @@
     var wk = L.weekMonday(t0), sc = S.scorecards && S.scorecards.ok ? LPS.map(function (lp) { return scorecardFor(lp, wk); }) : null;
     var cvRow = function (label, val, tgt, note) { return '<tr><td>' + esc(label) + '</td><td class="cx-num">' + esc(tgt) + '</td><td class="cx-num">' + (val === null || val === undefined ? '<span class="cx-muted">Data unavailable</span>' : !started ? '<span class="cx-muted">Not started</span>' : val + '%') + '</td><td class="cx-small cx-muted">' + esc(note || '') + '</td></tr>'; };
     var bott = [];
-    if(started)bott.push('Official stage conversion needs dated Encompass file-start, preapproval, contract and funding events. Velocify cohorts remain coaching context only.');
+    if(started)bott.push('Official stage conversion needs dated Encompass file-start, preapproval, contract and funding events.');
     var od = 0, un = 0;
     if (signed) {
       od = L.currentTuesdayWork(S.tasks, t0).filter(function (t) { return owner(t) && isOpen(t) && L.workDueDate(t) < t0; }).length; if (od) bott.push(od + ' overdue client calls across the team');
       un = unassignedActiveLoans().length; if (un) bott.push(un + ' active loans need an LP owner');
     }
     if (sc && sc.some(function (x) { return !x; })) bott.push(sc.filter(function (x) { return !x; }).length + ' LP scorecards not entered this week');
-    var stages = started && relationshipFunnel ? [
-      ['Recorded relationship lead to 1003 (CRM subset)',relationshipFunnel.leadToApp,80,'Review recorded relationship leads without an application and assign a dated next contact.']
-    ] : [];
-    var gap = stages.filter(function (stage) { return stage[1] !== null && stage[1] < stage[2]; })
-      .sort(function (a, b) { return (b[2] - b[1]) - (a[2] - a[1]); })[0];
-    var verdict = planVerdict({ per: per, range: range, t0: t0, fp: fp, fundTarget: fundTarget, funded: funded, gap: gap, od: od, un: un, sc: sc, signed: signed, curQ: curQ });
+    var verdict = planVerdict({ per: per, range: range, t0: t0, fp: fp, fundTarget: fundTarget, funded: funded, gap: null, od: od, un: un, sc: sc, signed: signed, curQ: curQ });
     var weeklyFocus = verdict.html;
     host.innerHTML = '<div class="cx-stack"><div class="cx-head"><div><div class="cx-kicker">Leadership</div><h2>Growth Plan</h2><div class="cx-sub">' + esc(periodLabel) + ' · Targets from the final CORE Team 2027 Business Plan</div></div>' +
       '<div class="cx-tabs">' + [['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']].map(function (p) { return '<button type="button" class="cx-tab' + (per === p[0] ? ' on' : '') + '" data-per="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div></div>' +
       (S.tier ? syncLine() : '') +
       weeklyFocus +
-      '<div class="cx-card"><h3>Q1 daily huddle · through March 31</h3><p class="cx-note">550 unique relationship leads (42.3/week), 450 all-source file starts (34.6/week), 80 dated fundings; build to 120 Q2 fundings. Check both intake measures through the same reporting date. CRM has partial source coverage and Encompass start events are not yet supplied.</p><p class="cx-note">When leads lag, name the partners or clients to contact. When starts lag, assign leads, protected calling time and completed 1003 target; verify at the next huddle.</p></div>' +
+      '<div class="cx-card"><h3>Q1 daily huddle · through March 31</h3><p class="cx-note">450 all-source file starts (34.6/week), 80 dated fundings; build to 120 Q2 fundings. Encompass start events are not yet supplied.</p><p class="cx-note">When starts lag, assign protected calling time and a completed 1003 target; verify at the next huddle.</p></div>' +
       '<details class="cx-supporting" data-plan-forecast' + (forecastOpen ? ' open' : '') + '><summary>Funding forecast</summary>' +
       fundingForecast(range, t0, funded ? funded.filter(function (loan) { return loan.closed_date <= t0; }).length : null, fundTarget) + '</details>' +
       '<details class="cx-supporting" data-plan-details' + (planDetailsOpen ? ' open' : '') + '><summary>Goals, referrals &amp; detailed results</summary>' + executionThisWeek(t0) +
-      (baseline ? '<p class="cx-note">Velocify · last 30 days · ' + baseline.relationship.length + ' relationship leads · ' +
-        baseline.advertising.length + ' recorded advertising leads · ' + baseline.unclassified.length + ' need source review</p>' : '') +
       (t0 < y + '-01-01' ? '<p class="cx-note">2027 target reporting starts January 1.</p>' : '') +
       '<div class="cx-tiles">' +
       planTile('Funded loans', ns(funded ? funded.length : null), paceFoot(fp, 'fundings') + (per === 'year' ? ' · stretch ' + P.fundings.stretch : ''), nsCls(!!funded, 'hero'), signed ? 'plan-funded' : null) +
-      planTile('Recorded relationship leads', sources ? ns(sources.relationship.length) : 'Data unavailable', 'Target ' + leadTarget + ' · CRM subset; full six-source coverage not verified', nsCls(!!sources)) +
-      planTile('Advertising leads', sources ? ns(sources.advertising.length) : 'Data unavailable', 'Recorded advertising sources' + (sources && started ? ' · ' + sources.unclassified.length + ' leads need source review' : ''), nsCls(!!sources)) +
       planTile('Encompass file starts', 'Source needed', 'Target ' + startTarget + ' · All-source dated 1003 starts; needs Encompass event report', 'is-na') +
       planTile('CCR introductions', ns(ccr ? ccr.named.length : null), 'Target ' + refTarget + ' unique' + (refFunded ? ' · ' + refFunded + ' funded' : '') + (ccr ? ' · ' + ccr.asked.length + ' requests' : ''), nsCls(!!ccr), signed ? 'plan-ccr' : null) +
       planTile('PCR introductions', ns(pcr ? pcr.named.length : null), 'Target ' + refTarget + ' unique' + (refFunded ? ' · ' + refFunded + ' funded' : '') + (pcr ? ' · ' + pcr.asked.length + ' requests' : ''), nsCls(!!pcr), signed ? 'plan-pcr' : null) +
@@ -2380,10 +2298,10 @@
       (funded && unclassified && started ? '<div class="cx-warn" style="margin-top:8px">Needs reconciliation: ' + unclassified + ' funded loans have no recognized plan source category yet.</div>' : '') +
       '<p class="cx-note" style="margin-top:8px">Returning past clients (own financing) and past-client referrals (introducing someone else) are separate sources.</p></div>' +
       '<div class="cx-card"><h3>Conversion funnel</h3><div class="cx-scroll" style="margin-top:12px"><table class="cx-t"><thead><tr><th>Stage</th><th class="cx-num">Plan</th><th class="cx-num">Actual</th><th>Source</th></tr></thead><tbody>' +
-      cvRow('Relationship lead to 1003', relationshipFunnel ? relationshipFunnel.leadToApp : null, '80%+', 'Velocify recorded relationship cohort; partial source coverage') + cvRow('File start to preapproval', null, '55% (60% stretch)', 'Dated in-period Encompass events needed') +
+      cvRow('File start to preapproval', null, '55% (60% stretch)', 'Dated in-period Encompass events needed') +
       cvRow('Preapproval to contract', null, per !== 'year' && curQ === 1 ? '60% (Q1)' : '65%', 'Dated in-period Encompass events needed') + cvRow('Contract to funding', null, '75%', 'Dated in-period Encompass events needed') +
       cvRow('Referral introduction to funding', ccr && (ccr.named.length + pcr.named.length) ? Math.round(100 * (ccr.namedFunded.length + pcr.namedFunded.length) / (ccr.named.length + pcr.named.length)) : null, '25% modeled', 'LP referral status') +
-      '</tbody></table></div><p class="cx-note" style="margin-top:8px">The operating plan uses in-period event counts (including fundings from earlier starts). Current-status Velocify cohorts are coaching context, not official conversion actuals. The 80%+ referred-lead benchmark has a different denominator from the 75.3% blended starts estimate.</p></div></div></details>' +
+      '</tbody></table></div><p class="cx-note" style="margin-top:8px">The operating plan uses in-period event counts (including fundings from earlier starts).</p></div></div></details>' +
       '<details class="cx-supporting"><summary>Relationships, issues and data sources</summary><div class="cx-split"><div class="cx-card"><h3>Realtor relationships</h3>' + (rel ? '<div class="cx-scroll" style="margin-top:12px"><table class="cx-t"><thead><tr><th>Measure</th><th class="cx-num">Now</th><th class="cx-num">Q1</th><th class="cx-num">Year-end</th><th class="cx-num">Remaining</th></tr></thead><tbody>' +
         '<tr><td>A-level incl. Channel</td><td class="cx-num">' + (rel.A===null?'Unavailable':rel.A) + '</td><td class="cx-num">21</td><td class="cx-num">25</td><td class="cx-num">' + (rel.A===null?'—':Math.max(0, 25 - rel.A)) + '</td></tr>' +
         '<tr><td>Channel within A</td><td class="cx-num">' + (rel.Channel===null?'Unavailable':rel.Channel) + '</td><td class="cx-num">2</td><td class="cx-num">5</td><td class="cx-num">' + (rel.Channel===null?'—':Math.max(0, 5 - rel.Channel)) + '</td></tr>' +
@@ -2394,7 +2312,7 @@
       '<div class="cx-card"><h3>Key operational bottlenecks</h3><div class="cx-list cx-small" style="margin-top:12px">' + (bott.length ? bott.map(function (b) { return '<div>• ' + esc(b) + '</div>'; }).join('') : '<div class="cx-muted">' + (signed ? 'None flagged from verified data.' : 'Unlock to see team bottlenecks.') + '</div>') + '</div>' +
       '<h3 style="margin-top:16px">Data freshness</h3><div class="cx-list cx-small" style="margin-top:8px">' +
       '<div>Pipeline report: ' + (signed ? freshImport('pipeline') : 'Locked') + '</div><div>Funded Units: ' + (signed ? freshImport('funded_units') : 'Locked') + '</div>' +
-      '<div>Power BI profiles: ' + (S.ext && S.ext.pbi ? esc(fmtTime(S.ext.pbi.imported_at)) : 'Unavailable') + '</div><div>Velocify: ' + (S.ext && S.ext.vel ? 'latest lead ' + esc(fmtTime(S.ext.vel.created_at)) : 'Unavailable') + '</div></div></div></div></details></details></div>';
+      '<div>Power BI profiles: ' + (S.ext && S.ext.pbi ? esc(fmtTime(S.ext.pbi.imported_at)) : 'Unavailable') + '</div></div></div></div></details></details></div>';
     bindAccess(host);
     wirePlanVerdict(host);
     $('[data-lp-jump="execution-tuesday"]', host).addEventListener('click', openTuesdayWorklist);

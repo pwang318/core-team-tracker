@@ -71,7 +71,8 @@ assert(html.includes("if(cls==='NEW_BUILD'&&((closing&&closing<todayIso)||"), 'L
 assert(html.includes("meta(p.notes,'TXN_LOAN_STATUS')"), 'Manager new-build queue must honor loan status');
 assert(html.includes('Ownership conflict — review'), 'Conflicting LP lead ownership must not be silently assigned');
 assert(html.includes('id="lp-pb-reconciliation"'), 'Power BI Data Hub must reconcile source rows with unique agent profiles');
-assert(html.includes('id="lp-velocify-dup-audit"'), 'Data Hub must expose Velocify duplicates and attribution issues');
+assert(!html.includes('wb-Leads" data-route')&&!html.includes('id="pm-overdue-export-btn"'), 'Unused lead pages were retired Dec 2026');
+assert(html.includes('velocify_coverage?select=last_full_month'), 'Scorecard leads must use the last full month uploaded');
 assert(html.includes('source records are retained pending Velocify confirmation'), 'Do not silently erase contested Velocify rows');
 const uniqueFn = html.match(/function ctUniqueVelocifyReferralRows\(rows\)\{[\s\S]*?\n\}/)?.[0];
 assert(uniqueFn, 'Velocify lead deduplication missing');
