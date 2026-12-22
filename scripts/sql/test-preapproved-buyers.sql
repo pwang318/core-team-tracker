@@ -74,8 +74,8 @@ select id as charlie from public.core_pab_buyers where buyer_key = 'test, charli
 select pg_temp.expect_error(format($q$select public.core_pab_api('core-open-team-access','Gavin','log','{"buyer_id":"%s","lp":"Gavin","outcome":"spoke"}')$q$, :'alpha'), 'assigned to Karen');
 select pg_temp.expect_error(format($q$select public.core_pab_api('core-open-team-access','Said','log','{"buyer_id":"%s","lp":"Said","outcome":"spoke"}')$q$, :'charlie'), 'no LP yet');
 select pg_temp.expect_error(format($q$select public.core_pab_api('core-open-team-access','Karen','log','{"buyer_id":"%s","lp":"Karen","outcome":"bogus"}')$q$, :'alpha'), 'call outcome');
-select public.core_pab_api(:T, 'Karen', 'log', jsonb_build_object('buyer_id', :'alpha', 'lp', 'Karen', 'outcome', 'voicemail', 'notes', 'Left VM', 'follow_up_date', '2026-12-20'));
-select pg_temp.eq('voicemail = follow-up, not contact', (select row(ever_spoke, closed, follow_up_date, last_outcome)::text from public.core_pab_buyers where id = :'alpha'), '(f,f,2026-12-20,voicemail)');
+select public.core_pab_api(:T, 'Karen', 'log', jsonb_build_object('buyer_id', :'alpha', 'lp', 'Karen', 'outcome', 'voicemail', 'notes', 'Left VM', 'follow_up_date', '2099-12-20'));
+select pg_temp.eq('voicemail = follow-up, not contact', (select row(ever_spoke, closed, follow_up_date, last_outcome)::text from public.core_pab_buyers where id = :'alpha'), '(f,f,2099-12-20,voicemail)');
 select pg_temp.eq('summary after voicemail', (select s from jsonb_array_elements(public.core_pab_summary()->'by_lp') s where s->>'lp' = 'Karen'),
   '{"lp":"Karen","assigned":1,"remaining":0,"completed":1,"attempts":1,"contacted":0,"agent_contacted":0,"follow_up":1,"overdue":0,"resolved":0,"preapprovals":0}'::jsonb);
 select public.core_pab_api(:T, 'Karen', 'log', jsonb_build_object('buyer_id', :'alpha', 'lp', 'Karen', 'outcome', 'spoke', 'notes', 'Still looking', 'follow_up_date', null));
