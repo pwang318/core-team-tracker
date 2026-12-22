@@ -83,7 +83,7 @@
   function detailsHtml(b, opts) {
     var rows = [['Realtor phone', tel(b.agent_phone)], ['Realtor email', mail(b.agent_email)], ['Buyer email', mail(b.borrower_email)],
       ['Original pre-approval', esc(b.prequal_at)], ['Loan', esc([money(b.loan_amount), b.loan_type, b.loan_purpose].filter(Boolean).join(' · '))],
-      ['Credit score', esc(b.credit_score)], ['Loan number', esc(b.loan_number)], ['File started', esc(fmtDate(b.file_started))],
+      ['Credit score', esc(b.credit_score)], ['File started', esc(fmtDate(b.file_started))],
       ['Last milestone', esc(b.last_milestone)], ['Lead source', esc(b.lead_source)], ['Referral source', esc(b.referral_source)],
       ['New pre-approval sent', b.new_preapproval_sent ? 'Yes' + (b.new_preapproval_at ? ' · ' + esc(fmtWhen(b.new_preapproval_at)) + (b.new_preapproval_by ? ' · ' + esc(b.new_preapproval_by) : '') : '') : 'No']];
     if (opts.showLp) rows.push(['Original LPs', esc([b.source_lp1, b.source_lp2].filter(Boolean).join(' / ')) || '']);

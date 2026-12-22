@@ -1644,7 +1644,7 @@
       '<div class="cx-card"><h3>Import history &amp; assignment exceptions</h3>' + (imports.length ? imports.map(function (i) {
         var ex = Array.isArray(i.exceptions) ? i.exceptions : [];
         return '<details style="margin-top:6px"><summary>' + esc(fmtTime(i.imported_at)) + ' · ' + esc(i.file_name || '') + ' · block ' + esc(fmtDate(i.plan_date)) + ' · ' + i.accepted_rows + ' calls, ' + i.tasks_created + ' new · ' + ex.length + ' exception' + (ex.length === 1 ? '' : 's') + '</summary>' +
-          (ex.length ? '<ul>' + ex.map(function (e) { return '<li>' + esc((e.borrower || '') + ' · loan ' + (e.loan || '') + (e.bucket ? ' · ' + e.bucket + '-day' : '') + ': ' + (e.issue || '')) + '</li>'; }).join('') + '</ul>' : '<p class="cx-note">No exceptions.</p>') + '</details>';
+          (ex.length ? '<ul>' + ex.map(function (e) { return '<li>' + esc((e.borrower || 'Borrower not on report') + (e.bucket ? ' · ' + e.bucket + '-day' : '') + ': ' + (e.issue || '')) + '</li>'; }).join('') + '</ul>' : '<p class="cx-note">No exceptions.</p>') + '</details>';
       }).join('') : '<div class="cx-empty">No 30/60/90 reports imported yet.</div>') + '</div></div>';
   }
   function wirePostclose(host) {
@@ -2031,8 +2031,8 @@
       p.rows.forEach(function (r) {
         var t = keys['PC' + r.bucket + ':' + r.loan_number], loan = S.loans[r.loan_number];
         if (!t) isNew++; else if (t.status === 'completed' || t.status === 'exception') done++;
-        if (!loan) unmatched.push(r.borrower_name + ' · loan ' + r.loan_number + ' · not in CORE');
-        else if (active.indexOf(loan.lp_owner) < 0) unmatched.push(r.borrower_name + ' · loan ' + r.loan_number + ' · ' + (loan.lp_owner ? loan.lp_owner + ' is not an active LP' : 'no LP assigned'));
+        if (!loan) unmatched.push(r.borrower_name + ' · not in CORE');
+        else if (active.indexOf(loan.lp_owner) < 0) unmatched.push(r.borrower_name + ' · ' + (loan.lp_owner ? loan.lp_owner + ' is not an active LP' : 'no LP assigned'));
       });
       box.innerHTML = '<div class="cx-card" style="padding:12px"><b>' + esc(file.name) + '</b><br><span class="cx-small">' + p.uniqueCalls + ' calls · 30-day ' + p.byBucket[30] + ' · 60-day ' + p.byBucket[60] + ' · 90-day ' + p.byBucket[90] + '<br>' +
         isNew + ' new · ' + (p.uniqueCalls - isNew) + ' already on file' + (done ? ' (' + done + ' completed, stay completed)' : '') + '<br>By LP in report: ' + esc(Object.keys(p.byLp).map(function (k) { return k + ' ' + p.byLp[k]; }).join(', ')) + '</span>' +
@@ -2046,7 +2046,7 @@
         ensureImportAccess().then(function () { return apiAct('core_import_postclose', { p_rows: send, p_file: file.name, p_block: $('[data-pc-block]', box).value }); }).then(function (r) {
           var ex = (r.exceptions || []).filter(function (x) { return !x.info; });
           box.innerHTML = '<div class="cx-ok" style="margin-top:8px">✓ ' + esc(file.name) + ' imported for ' + esc(fmtDate(r.block_date)) + ': ' + r.accepted + ' calls (' + r.created + ' new, ' + r.existing + ' already on file; ' + r.reopened + ' reopened, ' + r.brought_forward + ' moved up to this block, ' + r.already_done + ' already completed), ' + r.duplicates + ' duplicate rows ignored.' +
-            (ex.length ? ' <b>' + ex.length + ' sent to review</b>: ' + esc(ex.map(function (x) { return (x.borrower || x.loan) + ' (' + x.issue + ')'; }).join('; ')) : '') + '</div>';
+            (ex.length ? ' <b>' + ex.length + ' sent to review</b>: ' + esc(ex.map(function (x) { return (x.borrower || 'Borrower not on report') + ' (' + x.issue + ')'; }).join('; ')) : '') + '</div>';
           return loadAll().then(paintPostcloseStatus);
         }).catch(function (err) { var res = $('[data-pc-result]', box); if (res) res.innerHTML = '<div class="cx-err" style="margin-top:8px">Upload not confirmed. ' + esc(friendlyServerError(err)) + ' Nothing changed if this message appears before a success message.</div>'; btn.disabled = false; btn.textContent = 'Retry import'; });
       });
